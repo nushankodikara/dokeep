@@ -16,25 +16,3 @@ jobs:
       platforms: linux/amd64
     secrets:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-
-  dokeep-service:
-    uses: nushankodikara/reusable-workflows/.github/workflows/docker-publish.yaml@main
-    with:
-      docker_image_and_tag: nushankodi/dokeep-service:latest
-      docker_username: nushankodi
-      context: ./py-service
-      dockerfile: ./py-service/Dockerfile
-      platforms: linux/amd64
-    secrets:
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-
-  dokeep-llm:
-    uses: nushankodikara/reusable-workflows/.github/workflows/docker-publish.yaml@main
-    with:
-      docker_image_and_tag: nushankodi/dokeep-llm:latest
-      docker_username: nushankodi
-      context: ./llm-service
-      dockerfile: ./llm-service/Dockerfile
-      platforms: linux/amd64
-    secrets:
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }} 

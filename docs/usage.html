@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Usage - Dokeep Documentation</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <a href="index.html" class="brand" style="display:flex;align-items:center;gap:0.5rem;"><img src="logo-icon.png" alt="Dokeep" style="height:24px;width:24px;object-fit:contain;" />DOKEEP</a>
+    <nav>
+      <a href="index.html">Overview</a>
+      <a href="setup.html">Setup</a>
+      <a href="usage.html" class="active">Usage</a>
+    </nav>
+  </header>
+  <main>
+    <div class="card">
+      <h1>Usage Guide</h1>
+      <h2>Uploading Documents and Folders</h2>
+      <p>Drop single files, multiple files, or entire folders onto the dashboard upload zone. Uploads run in the background with a persistent progress bar that continues across page navigation.</p>
+      <p>You can also place files into the <code>/consume</code> folder for automatic ingestion.</p>
+
+      <h2>Views, Sorting, and Analytics</h2>
+      <p>Switch between <strong>List</strong> view and <strong>Gallery</strong> view from the dashboard toolbar. Sort documents by date, title (A-Z / Z-A), file size, or Archive Serial Number (ASN). Open <strong>Analytics</strong> to inspect library status and tag distribution charts.</p>
+
+      <h2>Quick-Edit Toolkit and Document Tools</h2>
+      <p>Click <strong>Quick Edit</strong> on any document to edit its title, date, ASN, correspondent, document type, and summary inline. On the document page, use PDF Split, PDF/A conversion, PDF decryption, custom fields, and notes.</p>
+
+      <h2>Security, RBAC, and Backups</h2>
+      <p>Enable Two-Factor Authentication (TOTP) in Settings. Administrators can assign <code>admin</code>, <code>editor</code>, or <code>viewer</code> roles to users.</p>
+      <p>Download a complete ZIP backup from Settings, upload directly to S3 Glacier Deep Archive, or run the CLI backup commands:</p>
+      <pre>dokeep export /backups/dokeep-backup.zip
+dokeep backup-s3</pre>
+
+      <h2>REST API and OpenAPI</h2>
+      <p>Create a personal API token in Settings and authenticate requests with <code>Authorization: Bearer &lt;token&gt;</code>. Open <code>/api/docs</code> to inspect the OpenAPI 3.0.3 specification.</p>
+    </div>
+  </main>
+  <footer>Dokeep Documentation — dokeep.kodi.pw</footer>
+</body>
+</html>

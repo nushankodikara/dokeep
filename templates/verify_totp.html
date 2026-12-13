@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Two-Factor Verification - Dokeep{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto mt-16 bg-white border border-[#e0e0e0] p-8">
+  <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-1">Two-Factor Authentication</p>
+  <h1 class="text-2xl font-normal text-[#161616] mb-6">Enter verification code</h1>
+
+  {% if !error.is_empty() %}
+  <div class="mb-4 p-3 bg-[#fff1f1] border-l-4 border-[#da1e28] text-xs text-[#161616]">
+    {{ error }}
+  </div>
+  {% endif %}
+
+  <form method="post" action="/verify-totp" class="space-y-4">
+    <div>
+      <label for="code" class="block text-xs text-[#525252] mb-1">6-digit authenticator code</label>
+      <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus class="cds-input font-mono text-lg tracking-widest" />
+    </div>
+    <button type="submit" class="cds-btn-primary">Verify</button>
+  </form>
+</div>
+{% endblock %}

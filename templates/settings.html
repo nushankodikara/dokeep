@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+{% block title %}Settings - Dokeep{% endblock %}
+
+{% block nav %}
+<nav class="flex items-center h-full text-sm">
+  <a href="/dashboard" class="h-full flex items-center px-4 cds-nav-item">Documents</a>
+  <a href="/analytics" class="h-full flex items-center px-4 cds-nav-item">Analytics</a>
+  <a href="/queue" class="h-full flex items-center px-4 cds-nav-item">Queue</a>
+  <a href="/trash" class="h-full flex items-center px-4 cds-nav-item">Trash</a>
+  <a href="/settings" class="h-full flex items-center px-4 cds-nav-item-active">Settings</a>
+</nav>
+{% endblock %}
+
+{% block header_actions %}
+<span class="cds-nav-text mr-4 font-mono">{{ username }}</span>
+<form method="post" action="/logout">
+  <button type="submit" class="h-12 px-4 cds-nav-item cursor-pointer">Sign out</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto p-6 space-y-6">
+  <div>
+    <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">System Configuration</p>
+    <h1 class="text-2xl font-normal text-[#161616]">Settings</h1>
+  </div>
+
+  {% if !notice.is_empty() %}
+  <div class="p-3 bg-[#defbe6] border-l-4 border-[#198038] text-xs text-[#161616]">
+    {{ notice }}
+  </div>
+  {% endif %}
+
+  {% if !error.is_empty() %}
+  <div class="p-3 bg-[#fff1f1] border-l-4 border-[#da1e28] text-xs text-[#161616]">
+    {{ error }}
+  </div>
+  {% endif %}
+
+  <!-- AI Features Configuration -->
+  <div class="bg-white border border-[#e0e0e0] p-6">
+    <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-1">Intelligence</p>
+    <h2 class="text-lg font-normal text-[#161616] mb-4">AI Analysis Features</h2>
+
+    <form method="post" action="/settings/ai" class="space-y-4">
+      <div class="flex items-center gap-3 pb-2 border-b border-[#e0e0e0]">
+        <input id="ai_enabled" name="ai_enabled" type="checkbox" value="true" {% if settings.ai_enabled %}checked{% endif %} class="w-4 h-4 accent-[#0f62fe]" />
+        <label for="ai_enabled" class="text-sm text-[#161616]">
+          Enable AI features (automatic summarization, tagging, title generation, and date refinement)
+        </label>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label for="ai_provider" class="block text-xs text-[#525252] mb-1">AI Provider</label>
+          <select id="ai_provider" name="ai_provider" class="cds-input">
+            <option value="llamacpp" {% if settings.ai_provider == "llamacpp" %}selected{% endif %}>llama.cpp (Local Default - Auto-Download GGUF)</option>
+            <option value="ollama" {% if settings.ai_provider == "ollama" %}selected{% endif %}>Ollama (Local Server)</option>
+            <option value="openai" {% if settings.ai_provider == "openai" %}selected{% endif %}>OpenAI-Compatible API</option>
+          </select>
+        </div>
+        <div>
+          <label for="ollama_model" class="block text-xs text-[#525252] mb-1">Ollama Model</label>
+          <input id="ollama_model" name="ollama_model" type="text" value="{{ settings.ollama_model }}" class="cds-input" />
+        </div>
+        <div>
+          <label for="ollama_host" class="block text-xs text-[#525252] mb-1">Ollama Host URL</label>
+          <input id="ollama_host" name="ollama_host" type="text" value="{{ settings.ollama_host }}" class="cds-input" />
+        </div>
+        <div>
+          <label for="openai_model" class="block text-xs text-[#525252] mb-1">OpenAI Model</label>
+          <input id="openai_model" name="openai_model" type="text" value="{{ settings.openai_model }}" class="cds-input" />
+        </div>
+        <div class="md:col-span-2">
+          <label for="openai_base_url" class="block text-xs text-[#525252] mb-1">OpenAI-Compatible Base URL</label>
+          <input id="openai_base_url" name="openai_base_url" type="text" value="{{ settings.openai_base_url }}" class="cds-input" />
+        </div>
+      </div>
+
+      <button type="submit" class="cds-btn-primary">Save AI Settings</button>
+    </form>
+  </div>
+
+  <!-- Security / Password Change -->
+  <div class="bg-white border border-[#e0e0e0] p-6">
+    <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-1">Security</p>
+    <h2 class="text-lg font-normal text-[#161616] mb-4">Change Password</h2>
+
+    <form method="post" action="/settings/password" class="space-y-4 max-w-md">
+      <div>
+        <label for="current_password" class="block text-xs text-[#525252] mb-1">Current Password</label>
+        <input id="current_password" name="current_password" type="password" required class="cds-input" />
+      </div>
+      <div>
+        <label for="new_password" class="block text-xs text-[#525252] mb-1">New Password (minimum 8 characters)</label>
+        <input id="new_password" name="new_password" type="password" required minlength="8" class="cds-input" />
+      </div>
+      <button type="submit" class="cds-btn-secondary">Update Password</button>
+    </form>
+  </div>
+
+  <!-- Two-Factor Authentication (TOTP) -->
+  <div class="bg-white border border-[#e0e0e0] p-6">
+    <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-1">Two-Factor Authentication</p>
+    <h2 class="text-lg font-normal text-[#161616] mb-4">TOTP Authenticator</h2>
+
+    {% if totp_enabled %}
+    <p class="text-xs text-[#198038] font-mono mb-4">Status: Enabled</p>
+    <form method="post" action="/settings/totp/disable">
+      <button type="submit" class="cds-btn-danger text-xs">Disable Two-Factor Authentication</button>
+    </form>
+    {% else %}
+    <p class="text-xs text-[#525252] mb-4">Scan the QR code with an authenticator app and enter the 6-digit code to enable TOTP.</p>
+    {% if !totp_qr_base64.is_empty() %}
+    <div class="mb-4">
+      <img src="data:image/png;base64,{{ totp_qr_base64 }}" alt="TOTP QR Code" class="w-40 h-40 border border-[#e0e0e0] bg-white p-2" />
+      <p class="text-[11px] font-mono text-[#525252] mt-2">Secret: {{ totp_pending_secret }}</p>
+    </div>
+    {% endif %}
+    <form method="post" action="/settings/totp/enable" class="flex items-end gap-2 max-w-sm">
+      <input type="hidden" name="secret" value="{{ totp_pending_secret }}" />
+      <div class="flex-1">
+        <label for="totp_code" class="block text-xs text-[#525252] mb-1">6-digit Verification Code</label>
+        <input id="totp_code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required class="cds-input font-mono" />
+      </div>
+      <button type="submit" class="cds-btn-primary">Enable 2FA</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <!-- Export and Backup (Web + CLI + S3 Deep Archive) -->
+  <div class="bg-white border border-[#e0e0e0] p-6 space-y-6">
+    <div>
+      <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-1">Data Portability</p>
+      <h2 class="text-lg font-normal text-[#161616] mb-3">Export and Backup</h2>
+      <p class="text-xs text-[#525252] mb-4">Download a ZIP archive containing metadata.json and all stored documents.</p>
+      <a href="/settings/export" hx-boost="false" class="cds-btn-primary text-xs">Download Backup Archive (.zip)</a>
+      <p class="text-xs font-mono text-[#525252] mt-3">CLI: <code>dokeep export /path/to/backup.zip</code> | S3 CLI: <code>dokeep backup-s3</code></p>
+    </div>
+
+    <div class="border-t border-[#e0e0e0] pt-5">
+      <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-1">Cloud Cold Storage</p>
+      <h3 class="text-base font-normal text-[#161616] mb-3">Direct S3 Archive Backup (Glacier / Deep Archive)</h3>
+      <form method="post" action="/settings/backup/s3" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <input name="bucket" type="text" placeholder="S3 Bucket Name" required class="cds-input text-xs" />
+        <input name="region" type="text" value="us-east-1" placeholder="Region (e.g. us-east-1)" required class="cds-input text-xs" />
+        <select name="storage_class" class="cds-input text-xs">
+          <option value="DEEP_ARCHIVE" selected>Glacier Deep Archive (Lowest Cost)</option>
+          <option value="GLACIER">Glacier Flexible Retrieval</option>
+          <option value="GLACIER_IR">Glacier Instant Retrieval</option>
+          <option value="STANDARD_IA">Standard Infrequent Access</option>
+          <option value="STANDARD">Standard</option>
+        </select>
+        <input name="access_key_id" type="text" placeholder="Access Key ID" required class="cds-input text-xs font-mono" />
+        <input name="secret_access_key" type="password" placeholder="Secret Access Key" required class="cds-input text-xs font-mono" />
+        <input name="prefix" type="text" value="dokeep-backups" placeholder="Key prefix" class="cds-input text-xs font-mono" />
+        <input name="endpoint" type="text" placeholder="Optional S3-compatible endpoint URL" class="cds-input text-xs md:col-span-2" />
+        <button type="submit" class="cds-btn-primary justify-center text-xs">Upload to S3 Archive</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Role-Based Access Control (Admin Only) -->
+  {% if is_admin %}
+  <div class="bg-white border border-[#e0e0e0] p-6">
+    <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-1">Access Control</p>
+    <h2 class="text-lg font-normal text-[#161616] mb-4">User Roles (RBAC)</h2>
+    <table class="w-full text-left border-collapse text-xs">
+      <thead>
+        <tr class="bg-[#e0e0e0] text-[#161616] uppercase tracking-wider">
+          <th class="py-2 px-3">Username</th>
+          <th class="py-2 px-3">2FA</th>
+          <th class="py-2 px-3">Role</th>
+          <th class="py-2 px-3">Update</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-[#e0e0e0]">
+        {% for u in users %}
+        <tr>
+          <td class="py-2 px-3 font-mono">{{ u.username }}</td>
+          <td class="py-2 px-3 font-mono">{% if u.totp_enabled %}On{% else %}Off{% endif %}</td>
+          <td class="py-2 px-3">
+            <form method="post" action="/settings/users/{{ u.id }}/role" class="flex items-center gap-2">
+              <select name="role" class="cds-input py-1 text-xs w-32">
+                <option value="admin" {% if u.role == "admin" %}selected{% endif %}>admin</option>
+                <option value="editor" {% if u.role == "editor" %}selected{% endif %}>editor</option>
+                <option value="viewer" {% if u.role == "viewer" %}selected{% endif %}>viewer</option>
+              </select>
+              <button type="submit" class="cds-btn-secondary py-1 px-2 text-xs">Save</button>
+            </form>
+          </td>
+          <td class="py-2 px-3 font-mono text-[#525252]">{{ u.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <!-- REST API Tokens & OpenAPI Documentation -->
+  <div class="bg-white border border-[#e0e0e0] p-6">
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">Developer API</p>
+        <h2 class="text-lg font-normal text-[#161616]">REST API Tokens and OpenAPI</h2>
+      </div>
+      <a href="/api/docs" hx-boost="false" class="cds-btn-ghost border border-[#0f62fe] text-xs">OpenAPI Docs</a>
+    </div>
+    {% if !new_token.is_empty() %}
+    <div class="mb-4 p-3 bg-[#defbe6] border-l-4 border-[#198038] text-xs font-mono">
+      Copy this token now (shown once): <strong>{{ new_token }}</strong>
+    </div>
+    {% endif %}
+    <form method="post" action="/settings/tokens" class="flex gap-2 max-w-md mb-4">
+      <input name="name" type="text" placeholder="Token label (e.g. mobile-scanner)" required class="cds-input text-xs" />
+      <button type="submit" class="cds-btn-primary text-xs shrink-0">Create Token</button>
+    </form>
+    {% if !api_tokens.is_empty() %}
+    <ul class="divide-y divide-[#e0e0e0] text-xs font-mono">
+      {% for t in api_tokens %}
+      <li class="py-2 flex items-center justify-between">
+        <span>{{ t.name }} ({{ t.prefix }}...)</span>
+        <form method="post" action="/settings/tokens/{{ t.id }}/delete">
+          <button type="submit" class="text-[#da1e28] hover:underline cursor-pointer">Revoke</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+
+  <!-- Automation: Storage Paths, Custom Fields, Matching Rules, Workflows, Email -->
+  <div class="bg-white border border-[#e0e0e0] p-6 space-y-6">
+    <div>
+      <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">Automation and Schema</p>
+      <h2 class="text-lg font-normal text-[#161616]">Storage Paths, Custom Fields, Rules, Workflows, and Email</h2>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <form method="post" action="/settings/storage-paths" class="space-y-2 border border-[#e0e0e0] p-4">
+        <p class="text-xs font-mono uppercase text-[#525252]">Storage Paths ({{ storage_paths.len() }})</p>
+        <input name="name" type="text" placeholder="Name (e.g. Yearly Archive)" required class="cds-input text-xs" />
+        <input name="path_template" type="text" placeholder="archive/{year}/{correspondent}/{title}" required class="cds-input text-xs font-mono" />
+        <button type="submit" class="cds-btn-secondary text-xs">Add Storage Path</button>
+      </form>
+
+      <form method="post" action="/settings/custom-fields" class="space-y-2 border border-[#e0e0e0] p-4">
+        <p class="text-xs font-mono uppercase text-[#525252]">Custom Fields ({{ custom_fields.len() }})</p>
+        <input name="name" type="text" placeholder="Field name (e.g. Invoice Total)" required class="cds-input text-xs" />
+        <select name="field_type" class="cds-input text-xs">
+          <option value="string">string</option>
+          <option value="date">date</option>
+          <option value="currency">currency</option>
+          <option value="boolean">boolean</option>
+          <option value="select">select</option>
+        </select>
+        <button type="submit" class="cds-btn-secondary text-xs">Add Custom Field</button>
+      </form>
+
+      <form method="post" action="/settings/matching-rules" class="space-y-2 border border-[#e0e0e0] p-4">
+        <p class="text-xs font-mono uppercase text-[#525252]">Matching Rules ({{ matching_rules.len() }})</p>
+        <input name="name" type="text" placeholder="Rule name" required class="cds-input text-xs" />
+        <input name="pattern" type="text" placeholder="Pattern or regex" required class="cds-input text-xs font-mono" />
+        <select name="match_type" class="cds-input text-xs">
+          <option value="literal">literal</option>
+          <option value="regex">regex</option>
+          <option value="fuzzy">fuzzy</option>
+        </select>
+        <input name="assign_tag" type="text" placeholder="Assign tag (optional)" class="cds-input text-xs" />
+        <input name="assign_correspondent" type="text" placeholder="Assign correspondent (optional)" class="cds-input text-xs" />
+        <button type="submit" class="cds-btn-secondary text-xs">Add Matching Rule</button>
+      </form>
+
+      <form method="post" action="/settings/workflows" class="space-y-2 border border-[#e0e0e0] p-4">
+        <p class="text-xs font-mono uppercase text-[#525252]">Workflows ({{ workflows.len() }})</p>
+        <input name="name" type="text" placeholder="Workflow name" required class="cds-input text-xs" />
+        <select name="trigger_event" class="cds-input text-xs">
+          <option value="consume">On Consume / Ingest</option>
+          <option value="update">On Metadata Update</option>
+        </select>
+        <input name="filter_pattern" type="text" placeholder="Filter text (optional)" class="cds-input text-xs" />
+        <input name="action_add_tag" type="text" placeholder="Action: add tag" class="cds-input text-xs" />
+        <button type="submit" class="cds-btn-secondary text-xs">Add Workflow</button>
+      </form>
+
+      <form method="post" action="/settings/email-accounts" class="space-y-2 border border-[#e0e0e0] p-4 md:col-span-2">
+        <p class="text-xs font-mono uppercase text-[#525252]">Email Ingestion / IMAP ({{ email_accounts.len() }})</p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input name="name" type="text" placeholder="Account label" required class="cds-input text-xs" />
+          <input name="host" type="text" placeholder="imap.example.com" required class="cds-input text-xs" />
+          <input name="port" type="number" value="993" required class="cds-input text-xs font-mono" />
+          <input name="username" type="text" placeholder="user@example.com" required class="cds-input text-xs" />
+          <input name="password" type="password" placeholder="App password" required class="cds-input text-xs" />
+          <input name="folder" type="text" value="INBOX" required class="cds-input text-xs" />
+        </div>
+        <button type="submit" class="cds-btn-secondary text-xs">Save IMAP Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Runtime Info -->
+  <div class="bg-white border border-[#e0e0e0] p-6">
+    <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-2">Runtime Paths</p>
+    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
+      <dt class="text-[#525252]">Current Role</dt>
+      <dd class="text-[#161616]">{{ user_role }}</dd>
+      <dt class="text-[#525252]">Consume Directory</dt>
+      <dd class="text-[#161616]">{{ consume_dir }}</dd>
+      <dt class="text-[#525252]">OCR Language</dt>
+      <dd class="text-[#161616]">{{ ocr_language }}</dd>
+    </dl>
+  </div>
+</div>
+{% endblock %}

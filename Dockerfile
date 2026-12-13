@@ -1,37 +1,52 @@
-# Stage 1: Build the Go application
-FROM golang:1.24-alpine AS builder
-
-# Install build tools and SQLite dev libraries for CGO
-RUN apk add --no-cache build-base sqlite-dev
+# Stage 1: Build the statically linked Rust binary
+FROM rust:bookworm AS builder
 
 WORKDIR /app
+ENV CARGO_BUILD_JOBS=2
 
-# Copy go.mod and go.sum files to download dependencies
-COPY go.mod go.sum ./
-RUN go mod download
+# Cache dependencies first
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir -p src && echo "fn main() {}" > src/main.rs
+RUN cargo build --release && rm -rf src
 
-# Copy the rest of the application source code
-COPY . .
+# Build the application
+COPY src ./src
+COPY templates ./templates
+COPY static ./static
+RUN touch src/main.rs && cargo build --release
 
-# Ensure templates are up-to-date using 'go run'
-RUN go run github.com/a-h/templ/cmd/templ@latest generate
+# Stage 2: Minimal runtime image with OCR and document conversion tools
+FROM debian:bookworm-slim AS runtime
 
-# Build the Go application with CGO enabled
-RUN go build -o /dokeep ./cmd/dokeep
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    tesseract-ocr \
+    tesseract-ocr-eng \
+    poppler-utils \
+    qpdf \
+    ghostscript \
+    zbar-tools \
+    && rm -rf /var/lib/apt/lists/*
 
-# Stage 2: Create the final, minimal image
-FROM alpine:latest
+RUN useradd --create-home --shell /bin/sh dokeep
+WORKDIR /app
 
-# The go-sqlite3 driver requires sqlite libs at runtime
-RUN apk --no-cache add ca-certificates sqlite-libs
+COPY --from=builder /app/target/release/dokeep /usr/local/bin/dokeep
+COPY static ./static
 
-WORKDIR /app/
+RUN mkdir -p /data /consume && chown -R dokeep:dokeep /data /consume /app
+USER dokeep
 
-# Copy the binary from the builder stage
-COPY --from=builder /dokeep .
+ENV DOKEEP_BIND_ADDR=0.0.0.0:8080 \
+    DOKEEP_DATA_DIR=/data \
+    DOKEEP_CONSUME_DIR=/consume \
+    DOKEEP_AI_ENABLED=true \
+    DOKEEP_OCR_LANG=eng
 
-# Expose port 8081 to the outside world
-EXPOSE 8081
+EXPOSE 8080
 
-# Command to run the executable
-CMD ["./dokeep"] 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/health || exit 1
+
+ENTRYPOINT ["/usr/local/bin/dokeep"]

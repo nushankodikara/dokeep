@@ -1,0 +1,62 @@
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+  <div class="bg-white border border-[#e0e0e0] p-4">
+    <p class="text-xs font-mono uppercase text-[#525252]">Queued</p>
+    <p class="text-2xl font-mono text-[#161616] mt-1">{{ stats.queued }}</p>
+  </div>
+  <div class="bg-white border border-[#e0e0e0] p-4">
+    <p class="text-xs font-mono uppercase text-[#525252]">Processing</p>
+    <p class="text-2xl font-mono text-[#0f62fe] mt-1">{{ stats.processing }}</p>
+  </div>
+  <div class="bg-white border border-[#e0e0e0] p-4">
+    <p class="text-xs font-mono uppercase text-[#525252]">Indexed</p>
+    <p class="text-2xl font-mono text-[#198038] mt-1">{{ stats.completed }}</p>
+  </div>
+  <div class="bg-white border border-[#e0e0e0] p-4">
+    <p class="text-xs font-mono uppercase text-[#525252]">Failed</p>
+    <p class="text-2xl font-mono text-[#da1e28] mt-1">{{ stats.failed }}</p>
+  </div>
+</div>
+
+{% if documents.is_empty() %}
+<div class="bg-white border border-[#e0e0e0] p-8 text-center">
+  <p class="text-sm text-[#161616]">Queue is empty.</p>
+  <p class="text-xs text-[#525252] mt-1">All uploaded and consumed documents are indexed.</p>
+</div>
+{% else %}
+<div class="bg-white border border-[#e0e0e0] overflow-x-auto">
+  <table class="w-full text-left border-collapse">
+    <thead>
+      <tr class="bg-[#e0e0e0] text-[#161616] text-xs font-semibold uppercase tracking-wider">
+        <th class="py-3 px-4">ID</th>
+        <th class="py-3 px-4">Filename</th>
+        <th class="py-3 px-4">Status</th>
+        <th class="py-3 px-4">Message</th>
+        <th class="py-3 px-4">Action</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-[#e0e0e0] text-sm">
+      {% for doc in documents %}
+      <tr>
+        <td class="py-3 px-4 font-mono text-xs">{{ doc.id }}</td>
+        <td class="py-3 px-4 font-mono text-xs">{{ doc.original_filename }}</td>
+        <td class="py-3 px-4">
+          {% if doc.status == "failed" %}
+          <span class="cds-tag cds-tag-red">Failed</span>
+          {% else %}
+          <span class="cds-tag cds-tag-warm">{{ doc.status }}</span>
+          {% endif %}
+        </td>
+        <td class="py-3 px-4 text-xs text-[#525252]">{{ doc.status_message }}</td>
+        <td class="py-3 px-4">
+          {% if doc.status == "failed" %}
+          <form method="post" action="/document/{{ doc.id }}/reprocess">
+            <button type="submit" class="cds-btn-ghost text-xs">Retry</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Dokeep{% endblock %}</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <link rel="stylesheet" href="/static/carbon.css" />
+  <script>
+    (function () {
+      var saved = localStorage.getItem("dokeep_theme");
+      var theme = saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+    function toggleDokeepTheme() {
+      var current = document.documentElement.getAttribute("data-theme") || "light";
+      var next = current === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("dokeep_theme", next);
+      var btn = document.getElementById("theme-toggle-btn");
+      if (btn) btn.textContent = next === "dark" ? "Light mode" : "Dark mode";
+    }
+  </script>
+</head>
+<body hx-boost="true" class="min-h-screen flex flex-col">
+  <header class="h-12 cds-navbar flex items-center justify-between px-4 sticky top-0 z-30">
+    <div class="flex items-center h-full">
+      <a href="/" class="flex items-center gap-2 pr-6 h-full text-sm font-semibold tracking-wide cds-nav-text cds-nav-item px-2">
+        <img src="/static/logo-icon.png" alt="Dokeep" class="w-6 h-6 object-contain" />
+        <span class="font-semibold cds-nav-text">DOKEEP</span>
+      </a>
+      {% block nav %}{% endblock %}
+    </div>
+    <div class="flex items-center h-full text-xs">
+      <button
+        id="theme-toggle-btn"
+        type="button"
+        onclick="toggleDokeepTheme()"
+        class="h-12 px-3 cds-nav-item cds-nav-divider cursor-pointer"
+      >Dark mode</button>
+      <script>
+        (function () {
+          var btn = document.getElementById("theme-toggle-btn");
+          if (btn) btn.textContent = document.documentElement.getAttribute("data-theme") === "dark" ? "Light mode" : "Dark mode";
+        })();
+      </script>
+      <div class="flex items-center pl-4 h-full">
+        {% block header_actions %}{% endblock %}
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Persistent global upload progress bar (preserved across HTMX boosted navigation) -->
+  <div
+    id="global-upload-bar"
+    hx-preserve="true"
+    class="hidden fixed bottom-4 right-4 z-50 w-80 bg-white border border-[#0f62fe] p-4 shadow-lg"
+  >
+    <div class="flex items-center justify-between text-xs font-mono mb-2">
+      <span id="global-upload-status" class="truncate text-[#161616]">Uploading...</span>
+      <span id="global-upload-percent" class="text-[#0f62fe] ml-2">0%</span>
+    </div>
+    <div class="w-full h-1.5 bg-[#e0e0e0] overflow-hidden mb-2">
+      <div id="global-upload-fill" class="h-full bg-[#0f62fe] transition-all duration-100" style="width: 0%"></div>
+    </div>
+    <div class="flex items-center justify-between text-[11px] font-mono text-[#525252]">
+      <span id="global-upload-summary"></span>
+      <button
+        type="button"
+        onclick="document.getElementById('global-upload-bar').classList.add('hidden')"
+        class="text-[#0f62fe] hover:underline cursor-pointer"
+      >Dismiss</button>
+    </div>
+  </div>
+
+  <script>
+    if (!window.dokeepUploader) {
+      window.dokeepUploader = (function () {
+        var queue = [];
+        var running = false;
+        var total = 0;
+        var done = 0;
+        var queued = 0;
+        var duplicates = 0;
+        var errors = 0;
+
+        function ui() {
+          return {
+            bar: document.getElementById("global-upload-bar"),
+            status: document.getElementById("global-upload-status"),
+            percent: document.getElementById("global-upload-percent"),
+            fill: document.getElementById("global-upload-fill"),
+            summary: document.getElementById("global-upload-summary")
+          };
+        }
+
+        function uploadOne(file, onProgress) {
+          return new Promise(function (resolve) {
+            var xhr = new XMLHttpRequest();
+            var fd = new FormData();
+            fd.append("file", file, file.name);
+            xhr.open("POST", "/api/upload", true);
+            xhr.upload.onprogress = function (e) {
+              if (e.lengthComputable) onProgress(e.loaded / e.total);
+            };
+            xhr.onload = function () {
+              if (xhr.status >= 200 && xhr.status < 300) {
+                try { resolve(JSON.parse(xhr.responseText)); }
+                catch (_) { resolve({ queued: 1, duplicates: 0, errors: 0 }); }
+              } else {
+                resolve({ queued: 0, duplicates: 0, errors: 1 });
+              }
+            };
+            xhr.onerror = function () { resolve({ queued: 0, duplicates: 0, errors: 1 }); };
+            xhr.send(fd);
+          });
+        }
+
+        async function run() {
+          if (running) return;
+          running = true;
+          var els = ui();
+          if (els.bar) els.bar.classList.remove("hidden");
+
+          while (queue.length > 0) {
+            var file = queue.shift();
+            els = ui();
+            if (els.status) els.status.textContent = "Uploading " + (done + 1) + "/" + total + ": " + file.name;
+            var res = await uploadOne(file, function (ratio) {
+              var pct = Math.round(((done + ratio) / total) * 100);
+              var cur = ui();
+              if (cur.fill) cur.fill.style.width = pct + "%";
+              if (cur.percent) cur.percent.textContent = pct + "%";
+            });
+            done += 1;
+            queued += res.queued || 0;
+            duplicates += res.duplicates || 0;
+            errors += res.errors || 0;
+            els = ui();
+            if (els.summary) {
+              els.summary.textContent = queued + " queued, " + duplicates + " dup, " + errors + " err";
+            }
+          }
+
+          els = ui();
+          if (els.fill) els.fill.style.width = "100%";
+          if (els.percent) els.percent.textContent = "100%";
+          if (els.status) els.status.textContent = "Upload complete";
+          running = false;
+          total = 0;
+          done = 0;
+
+          var docList = document.getElementById("document-list");
+          if (docList && window.htmx) {
+            htmx.ajax("GET", "/documents/list", { target: "#document-list", swap: "innerHTML" });
+          }
+        }
+
+        return {
+          enqueue: function (files) {
+            var valid = Array.from(files).filter(function (f) {
+              return f && f.size > 0 && !f.name.startsWith(".");
+            });
+            if (!valid.length) return;
+            if (!running) {
+              queued = 0;
+              duplicates = 0;
+              errors = 0;
+            }
+            total += valid.length;
+            queue = queue.concat(valid);
+            run();
+          }
+        };
+      })();
+    }
+  </script>
+</body>
+</html>

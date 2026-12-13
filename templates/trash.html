@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Trash - Dokeep{% endblock %}
+
+{% block nav %}
+<nav class="flex items-center h-full text-sm">
+  <a href="/dashboard" class="h-full flex items-center px-4 cds-nav-item">Documents</a>
+  <a href="/analytics" class="h-full flex items-center px-4 cds-nav-item">Analytics</a>
+  <a href="/queue" class="h-full flex items-center px-4 cds-nav-item">Queue</a>
+  <a href="/trash" class="h-full flex items-center px-4 cds-nav-item-active">Trash</a>
+  <a href="/settings" class="h-full flex items-center px-4 cds-nav-item">Settings</a>
+</nav>
+{% endblock %}
+
+{% block header_actions %}
+<span class="cds-nav-text mr-4 font-mono">{{ username }}</span>
+<form method="post" action="/logout">
+  <button type="submit" class="h-12 px-4 cds-nav-item cursor-pointer">Sign out</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto p-6">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">Soft-Deleted Documents</p>
+      <h1 class="text-2xl font-normal text-[#161616]">Trash Bin</h1>
+    </div>
+    {% if !documents.is_empty() %}
+    <form method="post" action="/trash/empty" onsubmit="return confirm('Permanently delete all documents in Trash?');">
+      <button type="submit" class="cds-btn-danger text-xs">Empty Trash</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if documents.is_empty() %}
+  <div class="bg-white border border-[#e0e0e0] p-10 text-center">
+    <p class="text-sm text-[#161616]">Trash is empty.</p>
+  </div>
+  {% else %}
+  <div class="bg-white border border-[#e0e0e0] overflow-x-auto">
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="bg-[#e0e0e0] text-[#161616] text-xs font-semibold uppercase tracking-wider">
+          <th class="py-3 px-4">Title</th>
+          <th class="py-3 px-4">Filename</th>
+          <th class="py-3 px-4">Deleted At</th>
+          <th class="py-3 px-4">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-[#e0e0e0] text-sm">
+        {% for doc in documents %}
+        <tr>
+          <td class="py-3 px-4 font-medium">{{ doc.title }}</td>
+          <td class="py-3 px-4 font-mono text-xs text-[#525252]">{{ doc.original_filename }}</td>
+          <td class="py-3 px-4 font-mono text-xs text-[#525252]">{% if let Some(dt) = doc.deleted_at %}{{ dt }}{% endif %}</td>
+          <td class="py-3 px-4 flex items-center gap-2">
+            <form method="post" action="/trash/{{ doc.id }}/restore">
+              <button type="submit" class="cds-btn-secondary py-1 px-3 text-xs">Restore</button>
+            </form>
+            <form method="post" action="/trash/{{ doc.id }}/purge" onsubmit="return confirm('Delete permanently?');">
+              <button type="submit" class="cds-btn-danger py-1 px-3 text-xs">Delete Forever</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

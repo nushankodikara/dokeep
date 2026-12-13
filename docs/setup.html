@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Setup - Dokeep Documentation</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <a href="index.html" class="brand" style="display:flex;align-items:center;gap:0.5rem;"><img src="logo-icon.png" alt="Dokeep" style="height:24px;width:24px;object-fit:contain;" />DOKEEP</a>
+    <nav>
+      <a href="index.html">Overview</a>
+      <a href="setup.html" class="active">Setup</a>
+      <a href="usage.html">Usage</a>
+    </nav>
+  </header>
+  <main>
+    <div class="card">
+      <h1>Application Setup</h1>
+      <h2>1. Run from Docker Hub (Recommended)</h2>
+      <p>Use the production Compose file to pull <code>nushankodi/dokeep-application:latest</code>:</p>
+      <pre>docker compose up -d</pre>
+      <p>Open <code>http://localhost:8080</code> and register the first user account. The first user receives the <code>admin</code> role.</p>
+
+      <h2>2. Build Locally from Source</h2>
+      <p>Use the local Compose file to build the container from the local <code>Dockerfile</code>:</p>
+      <pre>docker compose -f docker-compose.local.yml up -d --build</pre>
+
+      <h2>3. Persistent AI Models (Barebones Image)</h2>
+      <p>Dokeep does not pack large AI models inside the Docker image. On first run with <code>DOKEEP_AI_PROVIDER=llamacpp</code>, Dokeep downloads the GGUF model into <code>/data/models/</code> on your persistent volume.</p>
+      <p>Set <code>DOKEEP_AI_ENABLED=false</code> or use the Settings page to disable LLM analysis at any time. The local TF-IDF tag classifier continues to run offline.</p>
+
+      <h2>4. Environment Variables</h2>
+      <table>
+        <thead>
+          <tr><th>Variable</th><th>Default</th><th>Description</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>DOKEEP_BIND_ADDR</code></td><td><code>0.0.0.0:8080</code></td><td>HTTP server bind address.</td></tr>
+          <tr><td><code>DOKEEP_DATA_DIR</code></td><td><code>/data</code></td><td>Persistent directory for SQLite, uploads, thumbnails, and models.</td></tr>
+          <tr><td><code>DOKEEP_CONSUME_DIR</code></td><td><code>/consume</code></td><td>Monitored directory for automatic file ingestion.</td></tr>
+          <tr><td><code>DOKEEP_AI_ENABLED</code></td><td><code>true</code></td><td>Enables or disables AI analysis by default.</td></tr>
+          <tr><td><code>DOKEEP_AI_PROVIDER</code></td><td><code>llamacpp</code></td><td>Selects <code>llamacpp</code>, <code>ollama</code>, or <code>openai</code>.</td></tr>
+          <tr><td><code>DOKEEP_LLAMA_MODEL_FILE</code></td><td><code>qwen2.5-0.5b-instruct-q4_k_m.gguf</code></td><td>GGUF filename stored in persistent storage.</td></tr>
+          <tr><td><code>DOKEEP_OCR_LANG</code></td><td><code>eng</code></td><td>Tesseract language pack code.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+  <footer>Dokeep Documentation — dokeep.kodi.pw</footer>
+</body>
+</html>

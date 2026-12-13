@@ -1,73 +1,30 @@
 services:
-  postgres:
-    image: postgres:13
-    environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: dokeep
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U user -d dokeep"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  dokeep-application:
+  dokeep:
     image: nushankodi/dokeep-application:latest
-    ports:
-      - "8081:8081"
-    volumes:
-      - uploads:/app/uploads
-    environment:
-      - DISABLE_AI=${DISABLE_AI:-0}
-      - DOKEEP_ENV=docker
-      - DB_HOST=postgres
-      - DB_USER=user
-      - DB_PASSWORD=password
-      - DB_NAME=dokeep
-    depends_on:
-      postgres:
-        condition: service_healthy
-      dokeep-service:
-        condition: service_started
-      llm-service:
-        condition: service_started
+    container_name: dokeep
     restart: unless-stopped
-
-  dokeep-service:
-    image: nushankodi/dokeep-service:latest
     ports:
-      - "8000:8000"
-    volumes:
-      - uploads:/app/uploads
+      - "8080:8080"
     environment:
-      - DB_HOST=postgres
-      - DB_USER=user
-      - DB_PASSWORD=password
-      - DB_NAME=dokeep
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  llm-service:
-    image: nushankodi/dokeep-llm:latest
-    ports:
-      - "8001:8001"
-    environment:
-      - OLLAMA_HOST=${OLLAMA_HOST:-http://localhost:11434}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o}
-      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2:0.5b}
+      DOKEEP_BIND_ADDR: "0.0.0.0:8080"
+      DOKEEP_DATA_DIR: "/data"
+      DOKEEP_CONSUME_DIR: "/consume"
+      DOKEEP_WORKERS: "2"
+      DOKEEP_OCR_LANG: "eng"
+      # AI is enabled by default using local llama.cpp (model downloads to /data/models on first run)
+      DOKEEP_AI_ENABLED: "${DOKEEP_AI_ENABLED:-true}"
+      DOKEEP_AI_PROVIDER: "${DOKEEP_AI_PROVIDER:-llamacpp}"
+      DOKEEP_LLAMA_MODEL_FILE: "${DOKEEP_LLAMA_MODEL_FILE:-qwen2.5-0.5b-instruct-q4_k_m.gguf}"
+      OLLAMA_HOST: "${OLLAMA_HOST:-http://host.docker.internal:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-qwen2.5:1.5b}"
+      OPENAI_BASE_URL: "${OPENAI_BASE_URL:-https://api.openai.com/v1}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o-mini}"
     volumes:
-      - ollama_models:/root/.ollama
-    restart: unless-stopped
+      - dokeep_data:/data
+      - ./consume:/consume
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
 volumes:
-  postgres_data:
-  uploads:
-  ollama_models: 
+  dokeep_data:

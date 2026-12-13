@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Analytics - Dokeep{% endblock %}
+
+{% block nav %}
+<nav class="flex items-center h-full text-sm">
+  <a href="/dashboard" class="h-full flex items-center px-4 cds-nav-item">Documents</a>
+  <a href="/analytics" class="h-full flex items-center px-4 cds-nav-item-active">Analytics</a>
+  <a href="/queue" class="h-full flex items-center px-4 cds-nav-item">Queue</a>
+  <a href="/trash" class="h-full flex items-center px-4 cds-nav-item">Trash</a>
+  <a href="/settings" class="h-full flex items-center px-4 cds-nav-item">Settings</a>
+</nav>
+{% endblock %}
+
+{% block header_actions %}
+<span class="cds-nav-text mr-4 font-mono">{{ username }}</span>
+<form method="post" action="/logout">
+  <button type="submit" class="h-12 px-4 cds-nav-item cursor-pointer">Sign out</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+<div class="max-w-7xl mx-auto p-6 space-y-6">
+  <div>
+    <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">Library Metrics</p>
+    <h1 class="text-2xl font-normal text-[#161616]">Document Analytics</h1>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="bg-white border border-[#e0e0e0] p-6">
+      <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-4">Documents by Processing Status</p>
+      <canvas id="statusChart" height="220"></canvas>
+    </div>
+    <div class="bg-white border border-[#e0e0e0] p-6">
+      <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-4">Top Tags Distribution</p>
+      <canvas id="tagsChart" height="220"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    if (typeof Chart === "undefined") return;
+    new Chart(document.getElementById("statusChart"), {
+      type: "doughnut",
+      data: {
+        labels: ["Indexed", "Queued", "Processing", "Failed"],
+        datasets: [{
+          data: [{{ stats.completed }}, {{ stats.queued }}, {{ stats.processing }}, {{ stats.failed }}],
+          backgroundColor: ["#198038", "#f1c21b", "#0f62fe", "#da1e28"],
+          borderWidth: 0
+        }]
+      },
+      options: { responsive: true, plugins: { legend: { position: "bottom" } } }
+    });
+
+    new Chart(document.getElementById("tagsChart"), {
+      type: "bar",
+      data: {
+        labels: {{ tag_labels_json|safe }},
+        datasets: [{
+          label: "Documents",
+          data: {{ tag_counts_json|safe }},
+          backgroundColor: "#0f62fe"
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+      }
+    });
+  })();
+</script>
+{% endblock %}

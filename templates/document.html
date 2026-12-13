@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.title }} - Dokeep{% endblock %}
+
+{% block nav %}
+<nav class="flex items-center h-full text-sm">
+  <a href="/dashboard" class="h-full flex items-center px-4 cds-nav-item">Documents</a>
+  <a href="/analytics" class="h-full flex items-center px-4 cds-nav-item">Analytics</a>
+  <a href="/queue" class="h-full flex items-center px-4 cds-nav-item">Queue</a>
+  <a href="/trash" class="h-full flex items-center px-4 cds-nav-item">Trash</a>
+  <a href="/settings" class="h-full flex items-center px-4 cds-nav-item">Settings</a>
+</nav>
+{% endblock %}
+
+{% block header_actions %}
+<span class="cds-nav-text mr-4 font-mono">{{ username }}</span>
+<form method="post" action="/logout">
+  <button type="submit" class="h-12 px-4 cds-nav-item cursor-pointer">Sign out</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto p-6">
+  <div class="flex flex-wrap items-center justify-between gap-4 mb-6 pb-4 border-b border-[#e0e0e0]">
+    <div>
+      <a href="/dashboard" class="text-xs text-[#0f62fe] hover:underline">Back to Documents</a>
+      <h1 class="text-2xl font-normal text-[#161616] mt-1">{{ doc.title }}</h1>
+      <p class="text-xs font-mono text-[#525252]">{{ doc.original_filename }} | {{ doc.mime_type }} | {{ doc.file_size }} bytes</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href="/document/{{ doc.id }}/download" hx-boost="false" class="cds-btn-secondary">Download</a>
+      <form method="post" action="/document/{{ doc.id }}/reprocess">
+        <button type="submit" class="cds-btn-ghost border border-[#8d8d8d] bg-white text-[#161616]">Reprocess</button>
+      </form>
+      <form method="post" action="/document/{{ doc.id }}/delete" onsubmit="return confirm('Delete this document permanently?');">
+        <button type="submit" class="cds-btn-danger">Delete</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Left Metadata & Tags Column -->
+    <div class="lg:col-span-5 space-y-6">
+      <div class="bg-white border border-[#e0e0e0] p-5">
+        <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-4">Metadata</p>
+        <form method="post" action="/document/{{ doc.id }}/details" class="space-y-4">
+          <div>
+            <label for="title" class="block text-xs text-[#525252] mb-1">Title</label>
+            <input id="title" name="title" type="text" value="{{ doc.title }}" required class="cds-input" />
+          </div>
+          <div>
+            <label for="document_date" class="block text-xs text-[#525252] mb-1">Document Date (YYYY-MM-DD)</label>
+            <input id="document_date" name="document_date" type="date" value="{% if let Some(d) = doc.document_date %}{{ d }}{% endif %}" class="cds-input" />
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="asn" class="block text-xs text-[#525252]">Archive Serial Number (ASN)</label>
+              <button type="button" onclick="document.getElementById('asn').value='{{ next_asn }}'" class="text-[11px] font-mono text-[#0f62fe] hover:underline cursor-pointer">Assign #{{ next_asn }}</button>
+            </div>
+            <input id="asn" name="asn" type="number" min="1" value="{% if let Some(a) = doc.asn %}{{ a }}{% endif %}" placeholder="Optional ASN" class="cds-input font-mono" />
+          </div>
+          <div>
+            <label for="correspondent" class="block text-xs text-[#525252] mb-1">Correspondent</label>
+            <input id="correspondent" name="correspondent" type="text" list="correspondent-options" value="{% if let Some(c) = doc.correspondent_name %}{{ c }}{% endif %}" placeholder="Sender or organization" class="cds-input" />
+            <datalist id="correspondent-options">
+              {% for c in correspondents %}
+              <option value="{{ c.name }}"></option>
+              {% endfor %}
+            </datalist>
+          </div>
+          <div>
+            <label for="document_type" class="block text-xs text-[#525252] mb-1">Document Type</label>
+            <input id="document_type" name="document_type" type="text" list="doctype-options" value="{% if let Some(dt) = doc.document_type_name %}{{ dt }}{% endif %}" placeholder="Invoice, Receipt, Contract..." class="cds-input" />
+            <datalist id="doctype-options">
+              {% for dt in document_types %}
+              <option value="{{ dt.name }}"></option>
+              {% endfor %}
+            </datalist>
+          </div>
+          <div>
+            <label for="summary" class="block text-xs text-[#525252] mb-1">Summary</label>
+            <textarea id="summary" name="summary" rows="3" class="cds-input">{{ doc.summary }}</textarea>
+          </div>
+          <button type="submit" class="cds-btn-primary">Save Metadata</button>
+        </form>
+      </div>
+
+      <div class="bg-white border border-[#e0e0e0] p-5">
+        <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-3">Tags</p>
+        <div id="tag-list">
+          {% include "partials/tag_list.html" %}
+        </div>
+        <form
+          hx-post="/document/{{ doc.id }}/tags"
+          hx-target="#tag-list"
+          hx-swap="innerHTML"
+          hx-on::after-request="this.reset()"
+          class="mt-4 flex gap-2"
+        >
+          <input type="text" name="tag" placeholder="Add tag..." required class="cds-input" />
+          <button type="submit" class="cds-btn-secondary shrink-0">Add</button>
+        </form>
+      </div>
+
+      <div class="bg-white border border-[#e0e0e0] p-5">
+        <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-3">Notes</p>
+        <div id="note-list">
+          {% include "partials/note_list.html" %}
+        </div>
+        <form
+          hx-post="/document/{{ doc.id }}/notes"
+          hx-target="#note-list"
+          hx-swap="innerHTML"
+          hx-on::after-request="this.reset()"
+          class="mt-4 space-y-2"
+        >
+          <textarea name="note" rows="2" placeholder="Add a note..." required class="cds-input"></textarea>
+          <button type="submit" class="cds-btn-secondary text-xs">Add Note</button>
+        </form>
+      </div>
+
+      {% if doc.mime_type == "application/pdf" %}
+      <div class="bg-white border border-[#e0e0e0] p-5 space-y-4">
+        <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">PDF Tools (Split, PDF/A Archival, Decrypt)</p>
+        <form method="post" action="/document/{{ doc.id }}/split" class="flex items-end gap-2">
+          <div class="flex-1">
+            <label for="start_page" class="block text-xs text-[#525252] mb-1">Start Page</label>
+            <input id="start_page" name="start_page" type="number" min="1" value="1" required class="cds-input font-mono" />
+          </div>
+          <div class="flex-1">
+            <label for="end_page" class="block text-xs text-[#525252] mb-1">End Page</label>
+            <input id="end_page" name="end_page" type="number" min="1" value="1" required class="cds-input font-mono" />
+          </div>
+          <button type="submit" class="cds-btn-secondary shrink-0">Extract Pages</button>
+        </form>
+        <div class="pt-3 border-t border-[#e0e0e0] flex flex-wrap items-center gap-2">
+          <form method="post" action="/document/{{ doc.id }}/pdfa">
+            <button type="submit" class="cds-btn-ghost border border-[#8d8d8d] text-xs">Convert to PDF/A (OCR Layer)</button>
+          </form>
+        </div>
+        {% if is_encrypted %}
+        <form method="post" action="/document/{{ doc.id }}/decrypt" class="pt-3 border-t border-[#e0e0e0] flex items-end gap-2">
+          <div class="flex-1">
+            <label class="block text-xs text-[#da1e28] mb-1">Encrypted PDF Password</label>
+            <input name="password" type="password" required class="cds-input" />
+          </div>
+          <button type="submit" class="cds-btn-primary shrink-0">Decrypt and Reindex</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if !custom_fields.is_empty() %}
+      <div class="bg-white border border-[#e0e0e0] p-5">
+        <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-3">Custom Fields</p>
+        {% if !doc_custom_fields.is_empty() %}
+        <dl class="space-y-1 mb-3 text-xs">
+          {% for cf in doc_custom_fields %}
+          <div class="flex justify-between border-b border-[#e0e0e0] py-1">
+            <dt class="text-[#525252]">{{ cf.field_name }}</dt>
+            <dd class="font-mono text-[#161616]">{{ cf.value }}</dd>
+          </div>
+          {% endfor %}
+        </dl>
+        {% endif %}
+        <form method="post" action="/document/{{ doc.id }}/custom-fields" class="flex gap-2">
+          <select name="field_id" class="cds-input text-xs w-40">
+            {% for f in custom_fields %}
+            <option value="{{ f.id }}">{{ f.name }} ({{ f.field_type }})</option>
+            {% endfor %}
+          </select>
+          <input name="value" type="text" placeholder="Value..." required class="cds-input text-xs" />
+          <button type="submit" class="cds-btn-secondary text-xs shrink-0">Set</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Right Preview & OCR Text Column -->
+    <div class="lg:col-span-7 space-y-6">
+      <div class="bg-white border border-[#e0e0e0] p-5">
+        <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-3">Preview</p>
+        {% if doc.mime_type == "application/pdf" %}
+        <iframe src="/uploads/{{ doc.stored_filename }}" class="w-full h-[540px] border border-[#e0e0e0]"></iframe>
+        {% else if doc.mime_type.starts_with("image/") %}
+        <img src="/uploads/{{ doc.stored_filename }}" alt="{{ doc.title }}" class="max-h-[540px] mx-auto border border-[#e0e0e0]" />
+        {% else if let Some(thumb) = doc.thumbnail_filename %}
+        <img src="/thumbnails/{{ thumb }}" alt="{{ doc.title }}" class="max-h-[420px] mx-auto border border-[#e0e0e0]" />
+        {% else %}
+        <p class="text-xs text-[#525252]">Inline preview is not available for this file format. Use the Download button or inspect the extracted text below.</p>
+        {% endif %}
+      </div>
+
+      <div class="bg-white border border-[#e0e0e0] p-5">
+        <details>
+          <summary class="text-xs font-mono uppercase tracking-wider text-[#0f62fe] cursor-pointer select-none">
+            Show Extracted Text (Indexed for Search)
+          </summary>
+          <div class="mt-3">
+            {% if doc.content.is_empty() %}
+            <p class="text-xs text-[#525252]">No text extracted yet. Current status: {{ doc.status }}</p>
+            {% else %}
+            <pre class="text-xs font-mono whitespace-pre-wrap bg-[#f4f4f4] p-4 border border-[#e0e0e0] max-h-96 overflow-y-auto">{{ doc.content }}</pre>
+            {% endif %}
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

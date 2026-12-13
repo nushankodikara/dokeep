@@ -1,0 +1,106 @@
+{% if view == "gallery" %}
+  {% for doc in documents %}
+  <div class="bg-white border border-[#e0e0e0] flex flex-col">
+    <div class="h-44 bg-[#f4f4f4] border-b border-[#e0e0e0] relative flex items-center justify-center overflow-hidden">
+      <input type="checkbox" name="doc_ids" value="{{ doc.id }}" class="doc-select absolute top-2 left-2 accent-[#0f62fe]" aria-label="Select {{ doc.title }}" />
+      {% if let Some(thumb) = doc.thumbnail_filename %}
+      <img src="/thumbnails/{{ thumb }}" alt="" class="w-full h-full object-cover" />
+      {% else %}
+      <span class="text-xs font-mono text-[#525252]">NO PREVIEW</span>
+      {% endif %}
+    </div>
+    <div class="p-3 flex-1 flex flex-col justify-between gap-2">
+      <div>
+        <a href="/document/{{ doc.id }}" class="font-medium text-sm text-[#0f62fe] hover:underline block truncate">{{ doc.title }}</a>
+        <p class="text-[11px] font-mono text-[#525252] truncate">{{ doc.original_filename }}</p>
+      </div>
+      <div class="flex flex-wrap gap-1">
+        {% for tag in doc.tags %}
+        <span class="cds-tag cds-tag-blue">{{ tag.name }}</span>
+        {% endfor %}
+      </div>
+      <div class="flex items-center justify-between text-[11px] font-mono text-[#525252] pt-2 border-t border-[#e0e0e0]">
+        <span>{% if let Some(d) = doc.document_date %}{{ d }}{% else %}--{% endif %}</span>
+        <button
+          type="button"
+          hx-get="/document/{{ doc.id }}/quick-edit"
+          hx-target="#quick-edit-drawer"
+          hx-swap="innerHTML"
+          class="text-[#0f62fe] hover:underline cursor-pointer"
+        >Quick Edit</button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+  {% if page < total_pages %}
+  <div
+    class="col-span-full py-4 text-center"
+    hx-get="/documents/list?page={{ page + 1 }}&q={{ query }}&tag={{ active_tag }}&view={{ view }}&sort={{ sort }}&append=true"
+    hx-trigger="revealed, click"
+    hx-swap="outerHTML"
+  >
+    <button type="button" class="cds-btn-secondary text-xs">Load More Documents</button>
+  </div>
+  {% endif %}
+{% else %}
+  {% for doc in documents %}
+  <tr class="hover:bg-[#e8e8e8] transition-colors">
+    <td class="py-3 px-4">
+      <input type="checkbox" name="doc_ids" value="{{ doc.id }}" class="doc-select accent-[#0f62fe]" aria-label="Select {{ doc.title }}" />
+    </td>
+    <td class="py-3 px-4">
+      {% if let Some(thumb) = doc.thumbnail_filename %}
+      <img src="/thumbnails/{{ thumb }}" alt="" class="w-10 h-12 object-cover border border-[#e0e0e0] bg-[#f4f4f4]" />
+      {% else %}
+      <div class="w-10 h-12 border border-[#e0e0e0] bg-[#f4f4f4] flex items-center justify-center text-[10px] font-mono text-[#525252]">DOC</div>
+      {% endif %}
+    </td>
+    <td class="py-3 px-4">
+      <a href="/document/{{ doc.id }}" class="font-medium text-[#0f62fe] hover:underline block">{{ doc.title }}</a>
+      <span class="text-xs font-mono text-[#525252]">{{ doc.original_filename }}</span>
+      {% if !doc.summary.is_empty() %}
+      <p class="text-xs text-[#525252] mt-1 line-clamp-2 max-w-2xl">{{ doc.summary }}</p>
+      {% endif %}
+    </td>
+    <td class="py-3 px-4 font-mono text-xs text-[#525252] whitespace-nowrap">
+      {% if let Some(d) = doc.document_date %}{{ d }}{% else %}--{% endif %}
+    </td>
+    <td class="py-3 px-4">
+      <div class="flex flex-wrap gap-1">
+        {% for tag in doc.tags %}
+        <span class="cds-tag cds-tag-blue">{{ tag.name }}</span>
+        {% endfor %}
+      </div>
+    </td>
+    <td class="py-3 px-4 whitespace-nowrap">
+      <div class="flex items-center gap-2">
+        {% if doc.status == "completed" %}
+        <span class="cds-tag cds-tag-green">Indexed</span>
+        {% else if doc.status == "failed" %}
+        <span class="cds-tag cds-tag-red">Failed</span>
+        {% else %}
+        <span class="cds-tag cds-tag-warm">{{ doc.status }}</span>
+        {% endif %}
+        <button
+          type="button"
+          hx-get="/document/{{ doc.id }}/quick-edit"
+          hx-target="#quick-edit-drawer"
+          hx-swap="innerHTML"
+          class="text-xs font-mono text-[#0f62fe] hover:underline cursor-pointer"
+        >Quick Edit</button>
+      </div>
+    </td>
+  </tr>
+  {% endfor %}
+  {% if page < total_pages %}
+  <tr
+    hx-get="/documents/list?page={{ page + 1 }}&q={{ query }}&tag={{ active_tag }}&view={{ view }}&sort={{ sort }}&append=true"
+    hx-trigger="revealed, click"
+    hx-swap="outerHTML"
+  >
+    <td colspan="6" class="py-4 text-center">
+      <button type="button" class="cds-btn-secondary text-xs">Load More Documents</button>
+    </td>
+  </tr>
+  {% endif %}
+{% endif %}

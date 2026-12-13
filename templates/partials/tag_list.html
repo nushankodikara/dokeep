@@ -1,0 +1,19 @@
+<div class="flex flex-wrap gap-2">
+  {% if tags.is_empty() %}
+  <span class="text-xs text-[#525252]">No tags assigned.</span>
+  {% else %}
+  {% for tag in tags %}
+  <span class="cds-tag cds-tag-blue">
+    <span>{{ tag.name }}</span>
+    <button
+      type="button"
+      class="ml-1 text-[#0043ce] hover:text-[#da1e28] font-mono cursor-pointer"
+      hx-delete="/document/{{ doc_id }}/tags/{{ tag.id }}"
+      hx-target="#tag-list"
+      hx-swap="innerHTML"
+      aria-label="Remove tag {{ tag.name }}"
+    >x</button>
+  </span>
+  {% endfor %}
+  {% endif %}
+</div>

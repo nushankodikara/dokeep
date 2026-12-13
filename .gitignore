@@ -1,5 +1,10 @@
-.venv
-__pycache__
-uploads
-data
+/target
+/data
+/consume
+*.db
+*.db-shm
+*.db-wal
 .env
+.DS_Store
+dokeep_data
+legacy

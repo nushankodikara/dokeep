@@ -1,0 +1,43 @@
+<div class="bg-white border-2 border-[#0f62fe] p-4 mb-4">
+  <div class="flex items-center justify-between mb-3">
+    <p class="text-xs font-mono uppercase tracking-wider text-[#0f62fe]">Quick-Edit Toolkit — Document #{{ doc.id }}</p>
+    <button type="button" onclick="document.getElementById('quick-edit-drawer').innerHTML=''" class="text-xs font-mono text-[#525252] hover:text-[#161616] cursor-pointer">Close</button>
+  </div>
+  {% if saved %}
+  <div class="mb-3 p-2 bg-[#defbe6] border-l-4 border-[#198038] text-xs text-[#161616]">Changes saved.</div>
+  {% endif %}
+  <form
+    hx-post="/document/{{ doc.id }}/quick-edit"
+    hx-target="#quick-edit-drawer"
+    hx-swap="innerHTML"
+    class="grid grid-cols-1 md:grid-cols-6 gap-3 items-end"
+  >
+    <div class="md:col-span-2">
+      <label class="block text-[11px] text-[#525252] mb-1">Title</label>
+      <input name="title" type="text" value="{{ doc.title }}" required class="cds-input py-1.5 text-xs" />
+    </div>
+    <div>
+      <label class="block text-[11px] text-[#525252] mb-1">Date</label>
+      <input name="document_date" type="date" value="{% if let Some(d) = doc.document_date %}{{ d }}{% endif %}" class="cds-input py-1.5 text-xs" />
+    </div>
+    <div>
+      <label class="block text-[11px] text-[#525252] mb-1">ASN (Next: #{{ next_asn }})</label>
+      <input name="asn" type="number" min="1" value="{% if let Some(a) = doc.asn %}{{ a }}{% endif %}" class="cds-input py-1.5 text-xs font-mono" />
+    </div>
+    <div>
+      <label class="block text-[11px] text-[#525252] mb-1">Correspondent</label>
+      <input name="correspondent" type="text" value="{% if let Some(c) = doc.correspondent_name %}{{ c }}{% endif %}" class="cds-input py-1.5 text-xs" />
+    </div>
+    <div>
+      <label class="block text-[11px] text-[#525252] mb-1">Document Type</label>
+      <input name="document_type" type="text" value="{% if let Some(dt) = doc.document_type_name %}{{ dt }}{% endif %}" class="cds-input py-1.5 text-xs" />
+    </div>
+    <div class="md:col-span-5">
+      <label class="block text-[11px] text-[#525252] mb-1">Summary</label>
+      <input name="summary" type="text" value="{{ doc.summary }}" class="cds-input py-1.5 text-xs" />
+    </div>
+    <div>
+      <button type="submit" class="cds-btn-primary w-full justify-center py-1.5 text-xs">Save Fast</button>
+    </div>
+  </form>
+</div>

@@ -1,0 +1,31 @@
+services:
+  dokeep:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dokeep-local
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      DOKEEP_BIND_ADDR: "0.0.0.0:8080"
+      DOKEEP_DATA_DIR: "/data"
+      DOKEEP_CONSUME_DIR: "/consume"
+      DOKEEP_WORKERS: "2"
+      DOKEEP_OCR_LANG: "eng"
+      DOKEEP_AI_ENABLED: "${DOKEEP_AI_ENABLED:-true}"
+      DOKEEP_AI_PROVIDER: "${DOKEEP_AI_PROVIDER:-llamacpp}"
+      DOKEEP_LLAMA_MODEL_FILE: "${DOKEEP_LLAMA_MODEL_FILE:-qwen2.5-0.5b-instruct-q4_k_m.gguf}"
+      OLLAMA_HOST: "${OLLAMA_HOST:-http://host.docker.internal:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-qwen2.5:1.5b}"
+      OPENAI_BASE_URL: "${OPENAI_BASE_URL:-https://api.openai.com/v1}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o-mini}"
+    volumes:
+      - ./dokeep_data:/data
+      - ./consume:/consume
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  dokeep_local_data:

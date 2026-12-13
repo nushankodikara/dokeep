@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Ingestion Queue - Dokeep{% endblock %}
+
+{% block nav %}
+<nav class="flex items-center h-full text-sm">
+  <a href="/dashboard" class="h-full flex items-center px-4 cds-nav-item">Documents</a>
+  <a href="/analytics" class="h-full flex items-center px-4 cds-nav-item">Analytics</a>
+  <a href="/queue" class="h-full flex items-center px-4 cds-nav-item-active">Queue</a>
+  <a href="/trash" class="h-full flex items-center px-4 cds-nav-item">Trash</a>
+  <a href="/settings" class="h-full flex items-center px-4 cds-nav-item">Settings</a>
+</nav>
+{% endblock %}
+
+{% block header_actions %}
+<span class="cds-nav-text mr-4 font-mono">{{ username }}</span>
+<form method="post" action="/logout">
+  <button type="submit" class="h-12 px-4 cds-nav-item cursor-pointer">Sign out</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto p-6">
+  <div class="mb-6">
+    <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">Background Pipeline</p>
+    <h1 class="text-2xl font-normal text-[#161616]">Ingestion Queue</h1>
+  </div>
+
+  <div
+    id="queue-container"
+    hx-get="/queue/partial"
+    hx-trigger="every 3s"
+    hx-swap="innerHTML"
+  >
+    {% include "partials/queue_body.html" %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}Documents - Dokeep{% endblock %}
+
+{% block nav %}
+<nav class="flex items-center h-full text-sm">
+  <a href="/dashboard" class="h-full flex items-center px-4 cds-nav-item-active">Documents</a>
+  <a href="/analytics" class="h-full flex items-center px-4 cds-nav-item">Analytics</a>
+  <a href="/queue" class="h-full flex items-center px-4 cds-nav-item">Queue</a>
+  <a href="/trash" class="h-full flex items-center px-4 cds-nav-item">Trash</a>
+  <a href="/settings" class="h-full flex items-center px-4 cds-nav-item">Settings</a>
+</nav>
+{% endblock %}
+
+{% block header_actions %}
+<span class="cds-nav-text mr-4 font-mono">{{ username }}</span>
+<form method="post" action="/logout">
+  <button type="submit" class="h-12 px-4 cds-nav-item cursor-pointer">Sign out</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="flex min-h-[calc(100vh-3rem)]">
+  <!-- Left Tag Filter Rail -->
+  <aside class="w-60 bg-white border-r border-[#e0e0e0] p-4 hidden md:block shrink-0">
+    <div class="mb-6">
+      <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-2">Upload Documents</p>
+      <div
+        id="dropzone"
+        class="cds-dropzone"
+        onclick="document.getElementById('file-input').click()"
+      >
+        <p class="text-xs font-medium text-[#161616]">Drop files or folders here</p>
+        <p class="text-[11px] text-[#525252] mt-1">Uploads continue in the background across pages.</p>
+        <input id="file-input" type="file" name="file" multiple class="hidden" />
+      </div>
+
+      <script>
+        (function () {
+          var dropzone = document.getElementById("dropzone");
+          var input = document.getElementById("file-input");
+          if (!dropzone || !input) return;
+
+          function readEntry(entry) {
+            return new Promise(function (resolve) {
+              if (entry.isFile) {
+                entry.file(function (file) {
+                  resolve(file.name.startsWith(".") || file.size === 0 ? [] : [file]);
+                }, function () { resolve([]); });
+              } else if (entry.isDirectory) {
+                var reader = entry.createReader();
+                var allEntries = [];
+                function readBatch() {
+                  reader.readEntries(function (batch) {
+                    if (!batch.length) {
+                      Promise.all(allEntries.map(readEntry)).then(function (nested) {
+                        resolve(nested.flat());
+                      });
+                    } else {
+                      allEntries = allEntries.concat(Array.from(batch));
+                      readBatch();
+                    }
+                  }, function () { resolve([]); });
+                }
+                readBatch();
+              } else {
+                resolve([]);
+              }
+            });
+          }
+
+          input.addEventListener("change", function () {
+            if (window.dokeepUploader) window.dokeepUploader.enqueue(input.files);
+            input.value = "";
+          });
+
+          ["dragenter", "dragover"].forEach(function (ev) {
+            dropzone.addEventListener(ev, function (e) {
+              e.preventDefault();
+              e.stopPropagation();
+              dropzone.classList.add("drag-over");
+            });
+          });
+
+          ["dragleave", "drop"].forEach(function (ev) {
+            dropzone.addEventListener(ev, function (e) {
+              e.preventDefault();
+              e.stopPropagation();
+              dropzone.classList.remove("drag-over");
+            });
+          });
+
+          dropzone.addEventListener("drop", async function (e) {
+            if (e.dataTransfer && e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+              var entries = [];
+              for (var i = 0; i < e.dataTransfer.items.length; i++) {
+                var item = e.dataTransfer.items[i];
+                if (item.webkitGetAsEntry) {
+                  var entry = item.webkitGetAsEntry();
+                  if (entry) entries.push(entry);
+                }
+              }
+              if (entries.length > 0) {
+                var nested = await Promise.all(entries.map(readEntry));
+                if (window.dokeepUploader) window.dokeepUploader.enqueue(nested.flat());
+                return;
+              }
+            }
+            if (e.dataTransfer && e.dataTransfer.files && window.dokeepUploader) {
+              window.dokeepUploader.enqueue(e.dataTransfer.files);
+            }
+          });
+        })();
+      </script>
+    </div>
+
+    <div class="border-t border-[#e0e0e0] pt-4 mb-6">
+      <p class="text-xs font-mono uppercase tracking-wider text-[#525252] mb-2">Saved Views</p>
+      {% if saved_views.is_empty() %}
+      <p class="text-xs text-[#525252] mb-2">No saved views yet.</p>
+      {% else %}
+      <ul class="space-y-1 mb-3">
+        {% for v in saved_views %}
+        <li class="flex items-center justify-between gap-1 text-xs">
+          <a href="/dashboard?q={{ v.query }}&tag={{ v.tag_filter }}" class="truncate text-[#0f62fe] hover:underline py-1">{{ v.name }}</a>
+          <form method="post" action="/views/{{ v.id }}/delete">
+            <button type="submit" class="text-[11px] font-mono text-[#525252] hover:text-[#da1e28] cursor-pointer">x</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <form method="post" action="/views" class="space-y-1.5">
+        <input type="hidden" name="query" value="{{ query }}" />
+        <input type="hidden" name="tag_filter" value="{{ active_tag }}" />
+        <input type="text" name="name" placeholder="Save current filter..." required class="cds-input text-xs py-1.5" />
+        <button type="submit" class="cds-btn-secondary w-full justify-center py-1.5 text-xs">Save View</button>
+      </form>
+    </div>
+
+    <div class="border-t border-[#e0e0e0] pt-4">
+      <div class="flex items-center justify-between mb-2">
+        <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">Tags</p>
+        {% if !active_tag.is_empty() %}
+        <a href="/dashboard" class="text-xs text-[#0f62fe] hover:underline">Clear</a>
+        {% endif %}
+      </div>
+      {% if tags.is_empty() %}
+      <p class="text-xs text-[#525252]">No tags indexed yet.</p>
+      {% else %}
+      <ul class="space-y-1">
+        {% for tag in tags %}
+        <li>
+          <a href="/dashboard?tag={{ tag.name }}&q={{ query }}"
+             class="flex items-center justify-between px-2 py-1.5 text-xs {% if active_tag == tag.name %}bg-[#e0e0e0] font-semibold text-[#161616]{% else %}text-[#525252] hover:bg-[#f4f4f4]{% endif %}">
+            <span class="truncate">{{ tag.name }}</span>
+            <span class="font-mono text-[11px] text-[#525252]">{{ tag.document_count }}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <section class="flex-1 p-6">
+    {% if !flash.is_empty() %}
+    <div class="mb-4 p-3 bg-[#edf5ff] border-l-4 border-[#0f62fe] text-xs text-[#161616]">
+      {{ flash }}
+    </div>
+    {% endif %}
+
+    <!-- Search, Sort, and View Toolbar -->
+    <div class="bg-white border border-[#e0e0e0] p-4 mb-6 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+      <div class="flex-1 flex items-center gap-2">
+        <input
+          type="search"
+          name="q"
+          value="{{ query }}"
+          placeholder="Global full-text search across titles, OCR text, summaries, and filenames..."
+          class="cds-input"
+          hx-get="/documents/list?tag={{ active_tag }}&view={{ view }}&sort={{ sort }}"
+          hx-trigger="keyup changed delay:200ms, search"
+          hx-target="#document-list"
+          hx-indicator="#search-spinner"
+        />
+        <span id="search-spinner" class="htmx-indicator text-xs font-mono text-[#525252] shrink-0">Searching...</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <select
+          name="sort"
+          aria-label="Sort documents"
+          class="cds-input py-1.5 text-xs w-44"
+          onchange="window.location.href='/dashboard?q={{ query }}&tag={{ active_tag }}&view={{ view }}&sort=' + this.value"
+        >
+          <option value="date_desc" {% if sort == "date_desc" %}selected{% endif %}>Date (Newest)</option>
+          <option value="date_asc" {% if sort == "date_asc" %}selected{% endif %}>Date (Oldest)</option>
+          <option value="title_asc" {% if sort == "title_asc" %}selected{% endif %}>Title (A-Z)</option>
+          <option value="title_desc" {% if sort == "title_desc" %}selected{% endif %}>Title (Z-A)</option>
+          <option value="size_desc" {% if sort == "size_desc" %}selected{% endif %}>File Size (Largest)</option>
+          <option value="asn_asc" {% if sort == "asn_asc" %}selected{% endif %}>ASN (Ascending)</option>
+        </select>
+        <div class="flex border border-[#8d8d8d] text-xs font-mono">
+          <a href="/dashboard?q={{ query }}&tag={{ active_tag }}&sort={{ sort }}&view=list"
+             class="px-3 py-1.5 {% if view == "list" %}bg-[#161616] text-white{% else %}bg-white text-[#161616]{% endif %}">List</a>
+          <a href="/dashboard?q={{ query }}&tag={{ active_tag }}&sort={{ sort }}&view=gallery"
+             class="px-3 py-1.5 border-l border-[#8d8d8d] {% if view == "gallery" %}bg-[#161616] text-white{% else %}bg-white text-[#161616]{% endif %}">Gallery</a>
+        </div>
+        <span class="text-xs font-mono text-[#525252] pl-1">{{ total_docs }} doc(s)</span>
+      </div>
+    </div>
+
+    <div id="document-list">
+      {% include "partials/document_list.html" %}
+    </div>
+  </section>
+</div>
+{% endblock %}
