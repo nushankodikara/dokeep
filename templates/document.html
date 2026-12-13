@@ -24,7 +24,7 @@
     <div>
       <a href="/dashboard" class="text-xs text-[#0f62fe] hover:underline">Back to Documents</a>
       <h1 class="text-2xl font-normal text-[#161616] mt-1">{{ doc.title }}</h1>
-      <p class="text-xs font-mono text-[#525252]">{{ doc.original_filename }} | {{ doc.mime_type }} | {{ doc.file_size }} bytes</p>
+      <p class="text-xs font-mono text-[#525252]">{{ doc.mime_type }} | {{ doc.file_size }} bytes</p>
     </div>
     <div class="flex items-center gap-2">
       <a href="/document/{{ doc.id }}/download" hx-boost="false" class="cds-btn-secondary">Download</a>
@@ -120,7 +120,7 @@
 
       {% if doc.mime_type == "application/pdf" %}
       <div class="bg-white border border-[#e0e0e0] p-5 space-y-4">
-        <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">PDF Tools (Split, PDF/A Archival, Decrypt)</p>
+        <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">PDF Tools (Split, Crop, PDF/A, Decrypt)</p>
         <form method="post" action="/document/{{ doc.id }}/split" class="flex items-end gap-2">
           <div class="flex-1">
             <label for="start_page" class="block text-xs text-[#525252] mb-1">Start Page</label>
@@ -131,6 +131,16 @@
             <input id="end_page" name="end_page" type="number" min="1" value="1" required class="cds-input font-mono" />
           </div>
           <button type="submit" class="cds-btn-secondary shrink-0">Extract Pages</button>
+        </form>
+        <form method="post" action="/document/{{ doc.id }}/pdf/crop" class="pt-3 border-t border-[#e0e0e0] space-y-2">
+          <p class="text-xs text-[#525252]">Trim PDF Margins (points, 72 pt = 1 inch)</p>
+          <div class="grid grid-cols-4 gap-2">
+            <input name="top" type="number" min="0" value="0" placeholder="Top" class="cds-input text-xs font-mono" />
+            <input name="right" type="number" min="0" value="0" placeholder="Right" class="cds-input text-xs font-mono" />
+            <input name="bottom" type="number" min="0" value="0" placeholder="Bottom" class="cds-input text-xs font-mono" />
+            <input name="left" type="number" min="0" value="0" placeholder="Left" class="cds-input text-xs font-mono" />
+          </div>
+          <button type="submit" class="cds-btn-secondary text-xs">Crop PDF Margins</button>
         </form>
         <div class="pt-3 border-t border-[#e0e0e0] flex flex-wrap items-center gap-2">
           <form method="post" action="/document/{{ doc.id }}/pdfa">
@@ -146,6 +156,43 @@
           <button type="submit" class="cds-btn-primary shrink-0">Decrypt and Reindex</button>
         </form>
         {% endif %}
+      </div>
+      {% else if doc.mime_type.starts_with("image/") %}
+      <div class="bg-white border border-[#e0e0e0] p-5 space-y-4">
+        <p class="text-xs font-mono uppercase tracking-wider text-[#525252]">Image Edit Tools (Rotate, Flip, Crop)</p>
+        <div class="flex flex-wrap gap-2">
+          <form method="post" action="/document/{{ doc.id }}/image/edit">
+            <input type="hidden" name="action" value="rotate90" />
+            <button type="submit" class="cds-btn-secondary py-1.5 px-3 text-xs">Rotate 90</button>
+          </form>
+          <form method="post" action="/document/{{ doc.id }}/image/edit">
+            <input type="hidden" name="action" value="rotate180" />
+            <button type="submit" class="cds-btn-secondary py-1.5 px-3 text-xs">Rotate 180</button>
+          </form>
+          <form method="post" action="/document/{{ doc.id }}/image/edit">
+            <input type="hidden" name="action" value="rotate270" />
+            <button type="submit" class="cds-btn-secondary py-1.5 px-3 text-xs">Rotate 270</button>
+          </form>
+          <form method="post" action="/document/{{ doc.id }}/image/edit">
+            <input type="hidden" name="action" value="fliph" />
+            <button type="submit" class="cds-btn-ghost border border-[#8d8d8d] py-1.5 px-3 text-xs">Flip H</button>
+          </form>
+          <form method="post" action="/document/{{ doc.id }}/image/edit">
+            <input type="hidden" name="action" value="flipv" />
+            <button type="submit" class="cds-btn-ghost border border-[#8d8d8d] py-1.5 px-3 text-xs">Flip V</button>
+          </form>
+        </div>
+        <form method="post" action="/document/{{ doc.id }}/image/edit" class="pt-3 border-t border-[#e0e0e0] space-y-2">
+          <input type="hidden" name="action" value="crop" />
+          <p class="text-xs text-[#525252]">Crop Region (% of image: X, Y, Width, Height)</p>
+          <div class="grid grid-cols-4 gap-2">
+            <input name="crop_x" type="number" min="0" max="95" value="0" placeholder="X %" class="cds-input text-xs font-mono" />
+            <input name="crop_y" type="number" min="0" max="95" value="0" placeholder="Y %" class="cds-input text-xs font-mono" />
+            <input name="crop_w" type="number" min="5" max="100" value="100" placeholder="W %" class="cds-input text-xs font-mono" />
+            <input name="crop_h" type="number" min="5" max="100" value="100" placeholder="H %" class="cds-input text-xs font-mono" />
+          </div>
+          <button type="submit" class="cds-btn-primary text-xs">Apply Crop</button>
+        </form>
       </div>
       {% endif %}
 

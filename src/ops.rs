@@ -430,3 +430,96 @@ pub fn extract_eml_attachment_names(raw_eml: &str) -> Vec<String> {
         .filter_map(|c| c.get(1).map(|m| m.as_str().trim().to_string()))
         .collect()
 }
+
+/// Applies rotate, flip, or percentage-based crop to an image, saves as WebP, and regenerates its thumbnail.
+#[allow(clippy::too_many_arguments)]
+pub fn edit_image_document(
+    src_path: &Path,
+    dst_webp: &Path,
+    thumbnails_dir: &Path,
+    doc_id: i64,
+    action: &str,
+    crop_x_pct: u32,
+    crop_y_pct: u32,
+    crop_w_pct: u32,
+    crop_h_pct: u32,
+) -> Result<String> {
+    let mut img = image::open(src_path).context("Failed to open image for editing")?;
+    img = match action {
+        "rotate90" => img.rotate90(),
+        "rotate180" => img.rotate180(),
+        "rotate270" => img.rotate270(),
+        "fliph" => img.fliph(),
+        "flipv" => img.flipv(),
+        "crop" => {
+            let w = img.width();
+            let h = img.height();
+            let x = ((crop_x_pct.min(95) as u64 * w as u64) / 100) as u32;
+            let y = ((crop_y_pct.min(95) as u64 * h as u64) / 100) as u32;
+            let cw = ((crop_w_pct.clamp(5, 100) as u64 * w as u64) / 100)
+                .min((w.saturating_sub(x)) as u64)
+                .max(1) as u32;
+            let ch = ((crop_h_pct.clamp(5, 100) as u64 * h as u64) / 100)
+                .min((h.saturating_sub(y)) as u64)
+                .max(1) as u32;
+            img.crop_imm(x, y, cw, ch)
+        }
+        _ => img,
+    };
+
+    img.save_with_format(dst_webp, image::ImageFormat::WebP)?;
+
+    let thumb_name = format!("doc_{doc_id}.jpg");
+    let thumb = img.thumbnail(480, 480);
+    let _ = thumb.to_rgb8().save(thumbnails_dir.join(&thumb_name));
+    Ok(thumb_name)
+}
+
+/// Crops margins (in points) from all pages of a PDF using `gs` (Ghostscript) or `pdfcrop`.
+pub fn crop_pdf_margins(
+    src_pdf: &Path,
+    dst_pdf: &Path,
+    top_pt: i32,
+    right_pt: i32,
+    bottom_pt: i32,
+    left_pt: i32,
+) -> Result<()> {
+    // Use pdfcrop with negative margins to trim edges if installed.
+    let margin_arg = format!("{} {} {} {}", -left_pt, -top_pt, -right_pt, -bottom_pt);
+    if let Ok(status) = Command::new("pdfcrop")
+        .args(["--margins", &margin_arg])
+        .arg(src_pdf)
+        .arg(dst_pdf)
+        .status()
+    {
+        if status.success() && dst_pdf.exists() {
+            return Ok(());
+        }
+    }
+
+    // Fallback: Ghostscript CropBox trim via pdfwrite.
+    let ps_hook = format!(
+        "[ /CropBox [{} {} 595 {}] /PAGES pdfmark",
+        left_pt.max(0),
+        bottom_pt.max(0),
+        (842 - top_pt.max(0)).max(100)
+    );
+    let status = Command::new("gs")
+        .args([
+            "-dBATCH",
+            "-dNOPAUSE",
+            "-sDEVICE=pdfwrite",
+            &format!("-sOutputFile={}", dst_pdf.display()),
+            "-c",
+            &ps_hook,
+            "-f",
+        ])
+        .arg(src_pdf)
+        .status()
+        .context("Neither pdfcrop nor gs is installed")?;
+
+    if !status.success() {
+        return Err(anyhow!("PDF crop failed with status {status}"));
+    }
+    Ok(())
+}

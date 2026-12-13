@@ -154,17 +154,37 @@ fn extract_pdf(
     Ok((text, thumb_filename))
 }
 
-/// Runs Tesseract OCR on an image and generates a 480px JPEG thumbnail.
+/// Runs Tesseract OCR on an image (converting HEIC/HEIF/AVIF first when needed)
+/// and generates a 480px JPEG thumbnail.
 fn extract_image(
     file_path: &Path,
     thumbnails_dir: &Path,
     doc_id: i64,
     ocr_lang: &str,
 ) -> Result<(String, Option<String>)> {
-    let text = run_tesseract(file_path, ocr_lang).unwrap_or_default();
+    let ext = file_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    // If HEIC/HEIF/AVIF, decode to a temporary PNG first so both Tesseract and `image` can read it.
+    let tmp_png = if matches!(ext.as_str(), "heic" | "heif" | "avif") {
+        let out = std::env::temp_dir().join(format!("dokeep_heic_{doc_id}_{}.png", uuid::Uuid::new_v4()));
+        if decode_heic_to_png(file_path, &out) {
+            Some(out)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let readable_path = tmp_png.as_deref().unwrap_or(file_path);
+    let text = run_tesseract(readable_path, ocr_lang).unwrap_or_default();
 
     let mut thumb_filename = None;
-    if let Ok(img) = image::open(file_path) {
+    if let Ok(img) = image::open(readable_path) {
         let thumb = img.thumbnail(480, 480);
         let target_name = format!("doc_{doc_id}.jpg");
         let target_path = thumbnails_dir.join(&target_name);
@@ -173,7 +193,75 @@ fn extract_image(
         }
     }
 
+    if let Some(tmp) = tmp_png {
+        let _ = std::fs::remove_file(tmp);
+    }
+
     Ok((text, thumb_filename))
+}
+
+/// Decodes a HEIC/HEIF/AVIF file to PNG using `heif-convert` (Linux/Docker), `sips` (macOS),
+/// or ImageMagick `convert`.
+pub fn decode_heic_to_png(src: &Path, dst_png: &Path) -> bool {
+    if let Ok(status) = Command::new("heif-convert")
+        .arg(src)
+        .arg(dst_png)
+        .status()
+    {
+        if status.success() && dst_png.exists() {
+            return true;
+        }
+    }
+    if let Ok(status) = Command::new("sips")
+        .args(["-s", "format", "png"])
+        .arg(src)
+        .arg("--out")
+        .arg(dst_png)
+        .status()
+    {
+        if status.success() && dst_png.exists() {
+            return true;
+        }
+    }
+    if let Ok(status) = Command::new("convert")
+        .arg(src)
+        .arg(dst_png)
+        .status()
+    {
+        if status.success() && dst_png.exists() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Converts any supported image (including HEIC/HEIF/JPG/PNG/TIFF/BMP) to WebP format.
+pub fn convert_image_to_webp(src: &Path, dst_webp: &Path) -> Result<()> {
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    let tmp_png = if matches!(ext.as_str(), "heic" | "heif" | "avif") {
+        let out = std::env::temp_dir().join(format!("dokeep_webp_{}.png", uuid::Uuid::new_v4()));
+        if decode_heic_to_png(src, &out) {
+            Some(out)
+        } else {
+            return Err(anyhow::anyhow!("Failed to decode HEIC/HEIF image"));
+        }
+    } else {
+        None
+    };
+
+    let readable = tmp_png.as_deref().unwrap_or(src);
+    let img = image::open(readable)?;
+    img.save_with_format(dst_webp, image::ImageFormat::WebP)?;
+
+    if let Some(tmp) = tmp_png {
+        let _ = std::fs::remove_file(tmp);
+    }
+    Ok(())
 }
 
 /// Invokes the `tesseract` CLI for lightweight English OCR.

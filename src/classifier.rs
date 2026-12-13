@@ -1,7 +1,7 @@
 //! Local, lightweight TF-IDF and seed-vocabulary automatic document tagger.
 //!
-//! Runs completely offline in Rust with negligible memory usage and persists
-//! learned tag weights to `<data_dir>/models/tag_classifier.json`.
+//! Uses inverse-tag-frequency weighting and strict minimum token-overlap thresholds
+//! so unrelated documents are not mis-tagged.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -39,9 +39,8 @@ impl LocalTagClassifier {
         std::fs::write(model_path, json)
     }
 
-    /// Trains or reinforces token weights for `tags` using `text` and `title`.
-    /// Uses normalized term-frequency weighting so shared tokens across similarly tagged
-    /// documents accumulate stronger similarity scores over time.
+    /// Trains or reinforces token weights for `tags` using `text`.
+    /// Only retains discriminative tokens (length >= 4, non-boilerplate).
     pub fn learn(&mut self, text: &str, tags: &[String]) {
         let tokens = tokenize(text);
         if tokens.is_empty() {
@@ -58,31 +57,56 @@ impl LocalTagClassifier {
             }
             let entry = self.tag_weights.entry(norm).or_default();
             for (tok, count) in &freq {
-                let delta = (1.0 + count.ln()).min(3.0);
+                let delta = (1.0 + count.ln()).min(2.5);
                 *entry.entry(tok.clone()).or_insert(0.0) += delta;
             }
         }
     }
 
-    /// Predicts up to `max_tags` relevant tags for `text` using weighted token scoring.
+    /// Predicts up to `max_tags` high-confidence tags for `text`.
+    /// Requires at least 3 distinct matching discriminative tokens and a strong IDF-weighted score.
     pub fn predict(&self, text: &str, max_tags: usize) -> Vec<String> {
         let tokens: HashSet<String> = tokenize(text).into_iter().collect();
-        if tokens.is_empty() {
+        if tokens.len() < 3 {
             return Vec::new();
+        }
+
+        // Compute how many tags contain each token (for inverse-tag-frequency down-weighting).
+        let num_tags = self.tag_weights.len().max(1) as f32;
+        let mut token_tag_df: HashMap<&str, f32> = HashMap::new();
+        for weights in self.tag_weights.values() {
+            for tok in weights.keys() {
+                *token_tag_df.entry(tok.as_str()).or_insert(0.0) += 1.0;
+            }
         }
 
         let mut scores: Vec<(String, f32)> = self
             .tag_weights
             .iter()
             .filter_map(|(tag, weights)| {
-                let mut score = 0.0f32;
-                for tok in &tokens {
-                    if let Some(&w) = weights.get(tok) {
-                        score += w;
+                let mut matched_tokens = 0usize;
+                let mut weighted_sum = 0.0f32;
+                let mut norm_sq = 0.0f32;
+
+                for (tok, &w) in weights {
+                    let df = token_tag_df.get(tok.as_str()).copied().unwrap_or(1.0);
+                    let idf = (1.0 + num_tags / df).ln();
+                    let eff = w * idf;
+                    norm_sq += eff * eff;
+                    if tokens.contains(tok) {
+                        matched_tokens += 1;
+                        weighted_sum += eff;
                     }
                 }
-                if score >= 2.0 {
-                    Some((tag.clone(), score))
+
+                if matched_tokens < 3 || norm_sq <= 0.0 {
+                    return None;
+                }
+
+                let cosine = weighted_sum / (norm_sq.sqrt() * (tokens.len() as f32).sqrt());
+                // Require both strong absolute overlap and normalized similarity.
+                if weighted_sum >= 4.5 && cosine >= 0.14 {
+                    Some((tag.clone(), cosine * weighted_sum))
                 } else {
                     None
                 }
@@ -97,16 +121,16 @@ impl LocalTagClassifier {
     fn default_seeded() -> Self {
         let mut model = Self::default();
         let seeds: &[(&str, &[&str])] = &[
-            ("invoice", &["invoice", "subtotal", "amount", "due", "billing", "payable", "remit"]),
-            ("receipt", &["receipt", "paid", "cashier", "change", "purchase", "order", "card"]),
-            ("tax", &["tax", "irs", "deduction", "w2", "1099", "return", "withholding", "filing"]),
-            ("utilities", &["electric", "kilowatt", "water", "gas", "sewer", "utility", "meter"]),
-            ("finance", &["bank", "statement", "account", "balance", "deposit", "withdrawal", "interest"]),
-            ("medical", &["patient", "clinic", "hospital", "doctor", "prescription", "diagnosis", "lab"]),
-            ("insurance", &["policy", "premium", "coverage", "claim", "deductible", "insured"]),
-            ("contract", &["agreement", "contract", "hereby", "party", "signature", "terms", "clause"]),
-            ("travel", &["flight", "boarding", "hotel", "itinerary", "reservation", "airline"]),
-            ("legal", &["court", "attorney", "notary", "affidavit", "statute", "jurisdiction"]),
+            ("invoice", &["invoice", "subtotal", "billing", "payable", "remit", "invoiced", "balance"]),
+            ("receipt", &["receipt", "cashier", "purchase", "merchant", "transaction", "visa", "mastercard"]),
+            ("tax", &["taxpayer", "deduction", "withholding", "filing", "irs", "taxable", "refund"]),
+            ("utilities", &["electric", "kilowatt", "water", "sewer", "utility", "meter", "kwh"]),
+            ("finance", &["bank", "statement", "checking", "savings", "deposit", "withdrawal", "interest"]),
+            ("medical", &["patient", "clinic", "hospital", "doctor", "prescription", "diagnosis", "pharmacy"]),
+            ("insurance", &["policy", "premium", "coverage", "claim", "deductible", "insured", "underwriter"]),
+            ("contract", &["agreement", "contract", "hereby", "signature", "clause", "covenant", "indemnity"]),
+            ("travel", &["flight", "boarding", "hotel", "itinerary", "reservation", "airline", "passenger"]),
+            ("legal", &["court", "attorney", "notary", "affidavit", "statute", "jurisdiction", "plaintiff"]),
         ];
 
         for (tag, words) in seeds {
@@ -123,7 +147,8 @@ fn tokenize(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter_map(|w| {
             let lower = w.to_lowercase();
-            if lower.len() >= 3 && !is_stopword(&lower) {
+            if lower.len() >= 4 && !lower.chars().all(|c| c.is_ascii_digit()) && !is_stopword(&lower)
+            {
                 Some(lower)
             } else {
                 None
@@ -135,7 +160,12 @@ fn tokenize(text: &str) -> Vec<String> {
 fn is_stopword(w: &str) -> bool {
     matches!(
         w,
-        "the" | "and" | "for" | "with" | "that" | "this" | "from" | "are" | "was" | "were"
-            | "have" | "has" | "had" | "not" | "but" | "you" | "your" | "our" | "their"
+        "this" | "that" | "with" | "from" | "have" | "were" | "been" | "will" | "would"
+            | "could" | "should" | "their" | "there" | "where" | "which" | "about" | "into"
+            | "over" | "after" | "before" | "under" | "between" | "through" | "during"
+            | "date" | "name" | "page" | "number" | "total" | "please" | "thank" | "thanks"
+            | "address" | "email" | "phone" | "document" | "file" | "copy" | "form"
+            | "info" | "information" | "http" | "https" | "your" | "dear" | "sincerely"
+            | "regards" | "hello" | "subject" | "sent" | "received" | "attached"
     )
 }

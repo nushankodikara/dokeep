@@ -165,8 +165,20 @@
   <!-- Main Workspace -->
   <section class="flex-1 p-6">
     {% if !flash.is_empty() %}
-    <div class="mb-4 p-3 bg-[#edf5ff] border-l-4 border-[#0f62fe] text-xs text-[#161616]">
+    <div class="mb-4 p-3 bg-[#edf5ff] border-l-4 border-[#08b0e8] text-xs text-[#161616]">
       {{ flash }}
+    </div>
+    {% endif %}
+
+    {% if non_webp_count > 0 %}
+    <div class="mb-4 p-3 bg-white border border-[#08b0e8] border-l-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div>
+        <strong class="text-[#161616]">Image Optimization Available:</strong>
+        <span class="text-[#525252]">{{ non_webp_count }} processed image(s) (including HEIC/JPG/PNG) are not in WebP format. Convert them in the background for universal preview and thumbnails.</span>
+      </div>
+      <form method="post" action="/images/convert-webp">
+        <button type="submit" class="cds-btn-primary py-1.5 px-3 text-xs">Convert to WebP in Background</button>
+      </form>
     </div>
     {% endif %}
 

@@ -735,3 +735,77 @@ fn feature_s3_sigv4_deep_archive_signing() {
     assert!(signed.authorization.starts_with("AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/"));
     assert!(signed.authorization.contains("x-amz-storage-class"));
 }
+
+#[test]
+fn feature_classifier_rejects_unrelated_documents() {
+    let dir = tempfile::tempdir().unwrap();
+    let model_path = dir.path().join("clf.json");
+    let clf = dokeep::classifier::LocalTagClassifier::load_or_init(&model_path);
+
+    // Unrelated casual text should not trigger any tag.
+    let unrelated = clf.predict("Hello friend, please check the date and page number on this note.", 3);
+    assert!(unrelated.is_empty());
+}
+
+#[test]
+fn feature_image_rotate_crop_and_webp_conversion() {
+    let (_dir, cfg, _db) = test_env();
+    let png_path = cfg.uploads_dir.join("sample.png");
+    let img = image::RgbImage::from_pixel(100, 60, image::Rgb([8, 176, 232]));
+    img.save(&png_path).unwrap();
+
+    let webp_path = cfg.uploads_dir.join("sample.webp");
+    extract::convert_image_to_webp(&png_path, &webp_path).unwrap();
+    assert!(webp_path.exists());
+
+    // Rotate 90 degrees -> dimensions swap to 60x100
+    let rot_path = cfg.uploads_dir.join("rotated.webp");
+    let thumb = dokeep::ops::edit_image_document(
+        &webp_path,
+        &rot_path,
+        &cfg.thumbnails_dir,
+        99,
+        "rotate90",
+        0,
+        0,
+        100,
+        100,
+    )
+    .unwrap();
+    assert!(cfg.thumbnails_dir.join(&thumb).exists());
+    let rotated = image::open(&rot_path).unwrap();
+    assert_eq!((rotated.width(), rotated.height()), (60, 100));
+
+    // Crop 50% width and 50% height -> 30x50
+    let crop_path = cfg.uploads_dir.join("cropped.webp");
+    dokeep::ops::edit_image_document(
+        &rot_path,
+        &crop_path,
+        &cfg.thumbnails_dir,
+        99,
+        "crop",
+        0,
+        0,
+        50,
+        50,
+    )
+    .unwrap();
+    let cropped = image::open(&crop_path).unwrap();
+    assert_eq!((cropped.width(), cropped.height()), (30, 50));
+}
+
+#[test]
+fn feature_non_webp_image_detection() {
+    let (_dir, _cfg, db) = test_env();
+    let uid = db.create_user("img_user", "hash").unwrap();
+    db.insert_queued_document(uid, "Photo", "p.heic", "1.heic", "image/heic", 100, "h1")
+        .unwrap();
+    db.insert_queued_document(uid, "Already WebP", "w.webp", "2.webp", "image/webp", 100, "h2")
+        .unwrap();
+    db.insert_queued_document(uid, "PDF", "d.pdf", "3.pdf", "application/pdf", 100, "h3")
+        .unwrap();
+
+    let non_webp = db.list_non_webp_images(uid).unwrap();
+    assert_eq!(non_webp.len(), 1);
+    assert_eq!(non_webp[0].stored_filename, "1.heic");
+}

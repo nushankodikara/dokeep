@@ -139,9 +139,44 @@ async fn process_single_document(db: &Database, config: &Config, doc: crate::mod
         error!("Failed to save processing results for document {doc_id}: {e}");
         let _ = db.set_document_status(doc_id, "failed", &format!("Database save error: {e}"));
     } else {
-        // Detect ASN barcode from file or OCR text and apply matching rules + consume workflows.
+        // Auto-convert non-WebP images (including HEIC/HEIF) to WebP for universal browser preview.
         let stored_path = config.uploads_dir.join(&doc.stored_filename);
-        if let Some(detected_asn) = crate::ops::detect_asn_barcode(&stored_path, &extracted.text) {
+        let lower_name = doc.stored_filename.to_lowercase();
+        let is_convertible_image = (doc.mime_type.starts_with("image/")
+            || lower_name.ends_with(".heic")
+            || lower_name.ends_with(".heif"))
+            && doc.mime_type != "image/webp"
+            && !lower_name.ends_with(".svg");
+
+        if is_convertible_image {
+            let webp_name = format!("{}.webp", uuid::Uuid::new_v4());
+            let webp_path = config.uploads_dir.join(&webp_name);
+            let src_clone = stored_path.clone();
+            let dst_clone = webp_path.clone();
+            if let Ok(Ok(())) = tokio::task::spawn_blocking(move || {
+                extract::convert_image_to_webp(&src_clone, &dst_clone)
+            })
+            .await
+            {
+                let new_size = std::fs::metadata(&webp_path).map(|m| m.len() as i64).unwrap_or(doc.file_size);
+                if db
+                    .update_document_file_format(
+                        doc_id,
+                        &webp_name,
+                        "image/webp",
+                        new_size,
+                        extracted.thumbnail_filename.as_deref(),
+                    )
+                    .is_ok()
+                {
+                    let _ = std::fs::remove_file(&stored_path);
+                }
+            }
+        }
+
+        // Detect ASN barcode from file or OCR text and apply matching rules + consume workflows.
+        let final_path = config.uploads_dir.join(&doc.stored_filename);
+        if let Some(detected_asn) = crate::ops::detect_asn_barcode(&final_path, &extracted.text) {
             let _ = db.set_document_asn(doc_id, doc.user_id, Some(detected_asn));
         }
         let haystack = format!("{} {} {}", doc.title, doc.original_filename, extracted.text);

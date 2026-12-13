@@ -872,6 +872,48 @@ impl Database {
         Ok(())
     }
 
+    /// Updates a document's stored file path, MIME type, size, and optional thumbnail (used after WebP conversion).
+    pub fn update_document_file_format(
+        &self,
+        doc_id: i64,
+        stored_filename: &str,
+        mime_type: &str,
+        file_size: i64,
+        thumbnail_filename: Option<&str>,
+    ) -> Result<()> {
+        let conn = self.pool.get()?;
+        conn.execute(
+            "UPDATE documents
+             SET stored_filename = ?1, mime_type = ?2, file_size = ?3,
+                 thumbnail_filename = COALESCE(?4, thumbnail_filename),
+                 updated_at = datetime('now')
+             WHERE id = ?5",
+            params![stored_filename, mime_type, file_size, thumbnail_filename, doc_id],
+        )?;
+        Ok(())
+    }
+
+    /// Lists processed image documents owned by `user_id` that are not yet in WebP format.
+    pub fn list_non_webp_images(&self, user_id: i64) -> Result<Vec<Document>> {
+        let conn = self.pool.get()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, user_id, title, original_filename, stored_filename,
+                    mime_type, file_size, file_hash, thumbnail_filename, content,
+                    summary, status, status_message, document_date, created_at, updated_at,
+                    asn, deleted_at
+             FROM documents
+             WHERE user_id = ?1 AND deleted_at IS NULL
+               AND (mime_type LIKE 'image/%' OR LOWER(stored_filename) LIKE '%.heic' OR LOWER(stored_filename) LIKE '%.heif')
+               AND mime_type != 'image/webp'
+               AND LOWER(stored_filename) NOT LIKE '%.svg'
+             ORDER BY id ASC",
+        )?;
+        let docs = stmt
+            .query_map(params![user_id], map_document_row)?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(docs)
+    }
+
     /// Assigns a correspondent and/or document type by name (creating them if needed).
     pub fn set_document_classification(
         &self,

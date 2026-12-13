@@ -57,6 +57,7 @@ struct DashboardTemplate {
     tags: Vec<Tag>,
     saved_views: Vec<SavedView>,
     total_docs: i64,
+    non_webp_count: usize,
     page: i64,
     total_pages: i64,
     query: String,
@@ -217,6 +218,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/analytics", get(analytics_page))
         .route("/documents/list", get(documents_list_partial))
         .route("/documents/bulk", post(bulk_action))
+        .route("/images/convert-webp", post(convert_non_webp_background))
         .route("/upload", post(upload_document))
         .route("/api/upload", post(api_upload_document))
         .route("/views", post(create_saved_view))
@@ -234,6 +236,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/document/{id}/notes/{note_id}", delete(remove_document_note))
         .route("/document/{id}/reprocess", post(reprocess_document))
         .route("/document/{id}/split", post(split_document))
+        .route("/document/{id}/pdf/crop", post(crop_document_pdf))
+        .route("/document/{id}/image/edit", post(edit_document_image))
         .route("/document/{id}/pdfa", post(convert_document_pdfa))
         .route("/document/{id}/decrypt", post(decrypt_document_pdf))
         .route("/document/{id}/custom-fields", post(save_document_custom_field))
@@ -481,6 +485,7 @@ async fn dashboard(
         .unwrap_or_default();
     let tags = state.db.list_tags(user.id).unwrap_or_default();
     let saved_views = state.db.list_saved_views(user.id).unwrap_or_default();
+    let non_webp_count = state.db.list_non_webp_images(user.id).map(|v| v.len()).unwrap_or(0);
     let total_pages = ((total_docs + per_page - 1) / per_page).max(1);
 
     render_template(DashboardTemplate {
@@ -489,6 +494,7 @@ async fn dashboard(
         tags,
         saved_views,
         total_docs,
+        non_webp_count,
         page: params.page.max(1),
         total_pages,
         query: params.q,
@@ -1291,6 +1297,155 @@ async fn quick_edit_post(
         next_asn,
         saved: true,
     })
+}
+
+async fn convert_non_webp_background(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(user) = current_user(&state, &headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let docs = state.db.list_non_webp_images(user.id).unwrap_or_default();
+    let count = docs.len();
+    if count == 0 {
+        return Redirect::to("/dashboard?flash=All+images+are+already+WebP").into_response();
+    }
+
+    let db = state.db.clone();
+    let uploads_dir = state.config.uploads_dir.clone();
+    let thumbs_dir = state.config.thumbnails_dir.clone();
+
+    tokio::spawn(async move {
+        for doc in docs {
+            let src = uploads_dir.join(&doc.stored_filename);
+            let webp_name = format!("{}.webp", uuid::Uuid::new_v4());
+            let dst = uploads_dir.join(&webp_name);
+            let thumb_dir = thumbs_dir.clone();
+            let doc_id = doc.id;
+
+            let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Option<String>> {
+                crate::extract::convert_image_to_webp(&src, &dst)?;
+                let thumb_name = format!("doc_{doc_id}.jpg");
+                let mut saved_thumb = None;
+                if let Ok(img) = image::open(&dst) {
+                    if img.thumbnail(480, 480).to_rgb8().save(thumb_dir.join(&thumb_name)).is_ok() {
+                        saved_thumb = Some(thumb_name);
+                    }
+                }
+                Ok(saved_thumb)
+            })
+            .await;
+
+            if let Ok(Ok(thumb)) = res {
+                let webp_path = uploads_dir.join(&webp_name);
+                let new_size = std::fs::metadata(&webp_path).map(|m| m.len() as i64).unwrap_or(doc.file_size);
+                if db
+                    .update_document_file_format(doc.id, &webp_name, "image/webp", new_size, thumb.as_deref())
+                    .is_ok()
+                {
+                    let _ = std::fs::remove_file(uploads_dir.join(&doc.stored_filename));
+                }
+            }
+        }
+        info!("Background WebP conversion completed for {count} image(s)");
+    });
+
+    Redirect::to(&format!(
+        "/dashboard?flash=Converting+{count}+image(s)+to+WebP+in+the+background"
+    ))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct ImageEditForm {
+    action: String,
+    #[serde(default)]
+    crop_x: u32,
+    #[serde(default)]
+    crop_y: u32,
+    #[serde(default = "default_hundred")]
+    crop_w: u32,
+    #[serde(default = "default_hundred")]
+    crop_h: u32,
+}
+
+fn default_hundred() -> u32 {
+    100
+}
+
+async fn edit_document_image(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<i64>,
+    Form(form): Form<ImageEditForm>,
+) -> Response {
+    let Some(user) = current_user(&state, &headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    if !user.can_write() {
+        return Redirect::to(&format!("/document/{id}")).into_response();
+    }
+    if let Ok(Some(doc)) = state.db.get_document(id, user.id) {
+        let src = state.config.uploads_dir.join(&doc.stored_filename);
+        let new_name = format!("{}.webp", uuid::Uuid::new_v4());
+        let dst = state.config.uploads_dir.join(&new_name);
+        if let Ok(thumb) = ops::edit_image_document(
+            &src,
+            &dst,
+            &state.config.thumbnails_dir,
+            id,
+            &form.action,
+            form.crop_x,
+            form.crop_y,
+            form.crop_w,
+            form.crop_h,
+        ) {
+            let new_size = std::fs::metadata(&dst).map(|m| m.len() as i64).unwrap_or(doc.file_size);
+            if state
+                .db
+                .update_document_file_format(id, &new_name, "image/webp", new_size, Some(&thumb))
+                .is_ok()
+            {
+                let _ = std::fs::remove_file(&src);
+            }
+        }
+    }
+    Redirect::to(&format!("/document/{id}")).into_response()
+}
+
+#[derive(Deserialize)]
+struct PdfCropForm {
+    #[serde(default)]
+    top: i32,
+    #[serde(default)]
+    right: i32,
+    #[serde(default)]
+    bottom: i32,
+    #[serde(default)]
+    left: i32,
+}
+
+async fn crop_document_pdf(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<i64>,
+    Form(form): Form<PdfCropForm>,
+) -> Response {
+    let Some(user) = current_user(&state, &headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    if !user.can_write() {
+        return Redirect::to(&format!("/document/{id}")).into_response();
+    }
+    if let Ok(Some(doc)) = state.db.get_document(id, user.id) {
+        let src = state.config.uploads_dir.join(&doc.stored_filename);
+        let tmp = state.config.uploads_dir.join(format!("crop_{}", doc.stored_filename));
+        if ops::crop_pdf_margins(&src, &tmp, form.top, form.right, form.bottom, form.left).is_ok() {
+            let _ = std::fs::rename(&tmp, &src);
+        }
+    }
+    Redirect::to(&format!("/document/{id}")).into_response()
 }
 
 async fn convert_document_pdfa(

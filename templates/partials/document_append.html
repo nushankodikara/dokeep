@@ -12,7 +12,6 @@
     <div class="p-3 flex-1 flex flex-col justify-between gap-2">
       <div>
         <a href="/document/{{ doc.id }}" class="font-medium text-sm text-[#0f62fe] hover:underline block truncate">{{ doc.title }}</a>
-        <p class="text-[11px] font-mono text-[#525252] truncate">{{ doc.original_filename }}</p>
       </div>
       <div class="flex flex-wrap gap-1">
         {% for tag in doc.tags %}
@@ -57,7 +56,6 @@
     </td>
     <td class="py-3 px-4">
       <a href="/document/{{ doc.id }}" class="font-medium text-[#0f62fe] hover:underline block">{{ doc.title }}</a>
-      <span class="text-xs font-mono text-[#525252]">{{ doc.original_filename }}</span>
       {% if !doc.summary.is_empty() %}
       <p class="text-xs text-[#525252] mt-1 line-clamp-2 max-w-2xl">{{ doc.summary }}</p>
       {% endif %}

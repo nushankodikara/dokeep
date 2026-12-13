@@ -27,6 +27,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     qpdf \
     ghostscript \
     zbar-tools \
+    libheif-examples \
+    imagemagick \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --shell /bin/sh dokeep
